@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+
+{% macro pager(pagination, param_name) %}
+  <nav class="maintain-pagination" aria-label="Pagination">
+    {% if pagination.has_prev %}
+      <a class="maintain-page-link" href="?{{ param_name }}={{ pagination.prev_num }}">上一页</a>
+    {% endif %}
+    <span class="maintain-page-chip">第 {{ pagination.page }}/{{ pagination.pages }} 页</span>
+    {% if pagination.has_next %}
+      <a class="maintain-page-link" href="?{{ param_name }}={{ pagination.next_num }}">下一页</a>
+    {% endif %}
+  </nav>
+{% endmacro %}
+
+{% block content %}
+<div class="maintain-dashboard">
+  <section class="maintain-page-header">
+    <div>
+      <div class="maintain-breadcrumb">Management / Data Maintenance</div>
+      <h1>数据维护</h1>
+    </div>
+  </section>
+
+  <section class="maintain-grid">
+    <article class="maintain-card">
+      <div class="maintain-card__header">
+        <h2>机台管理</h2>
+        <button class="maintain-button maintain-button--primary" type="button" data-bs-toggle="modal" data-bs-target="#addMachineModal">添加机台</button>
+      </div>
+      <div class="maintain-table-wrap">
+        <table class="maintain-table">
+          <thead>
+            <tr>
+              <th>机台名称</th>
+              <th class="text-end">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in machines.items %}
+            <tr>
+              <td class="fw-semibold">{{ m.name }}</td>
+              <td class="text-end">
+                <form method="post" action="{{ url_for('main.delete_machine', mid=m.id) }}"
+                      onsubmit="return confirm('确认删除该机台吗？')">
+                  <button class="maintain-button maintain-button--danger" type="submit">删除</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="2">
+                <div class="maintain-empty">
+                  <span>暂无机台数据</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {{ pager(machines, "page_machine") }}
+    </article>
+
+    <article class="maintain-card">
+      <div class="maintain-card__header">
+        <h2>化学品管理</h2>
+        <button class="maintain-button maintain-button--primary" type="button" data-bs-toggle="modal" data-bs-target="#addChemicalModal">添加化学品</button>
+      </div>
+      <div class="maintain-table-wrap">
+        <table class="maintain-table">
+          <thead>
+            <tr>
+              <th>名称</th>
+              <th class="text-end">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in chemicals.items %}
+            <tr>
+              <td class="fw-semibold">{{ c.name }}</td>
+              <td class="text-end">
+                <form method="post" action="{{ url_for('main.delete_chemical', cid=c.id) }}"
+                      onsubmit="return confirm('确认删除该化学品吗？')">
+                  <button class="maintain-button maintain-button--danger" type="submit">删除</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="2">
+                <div class="maintain-empty">
+                  <span>暂无化学品数据</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {{ pager(chemicals, "page_chemical") }}
+    </article>
+  </section>
+
+  <section class="maintain-card maintain-records" id="records">
+    <div class="maintain-card__header maintain-card__header--stack">
+      <div>
+        <h2>化学品出库记录</h2>
+      </div>
+    </div>
+
+    <form method="post" action="{{ url_for('main.record_chem_delete_bulk') }}">
+      <div class="maintain-batch-bar">
+        <span>批量操作:</span>
+        <button class="maintain-button maintain-button--danger" type="submit" onclick="return confirm('确定删除选中的记录吗？')">删除选中</button>
+      </div>
+      <div class="maintain-table-wrap maintain-table-wrap--wide">
+        <table class="maintain-table maintain-table--records">
+          <thead>
+            <tr>
+              <th style="width:32px"><input type="checkbox" id="chk-all-chem"></th>
+              <th>化学品</th>
+              <th>出库日</th>
+              <th>瓶数</th>
+              <th>备注</th>
+              <th class="text-end">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in chem_records.items %}
+            <tr>
+              <td><input type="checkbox" name="ids" value="{{ r.id }}" class="chk-chem"></td>
+              <td>{{ r.type.name }}</td>
+              <td>{{ r.out_date.strftime('%Y-%m-%d') if r.out_date else '-' }}</td>
+              <td>{{ '%.1f'|format(r.qty) }}</td>
+              <td>{{ r.remark or '-' }}</td>
+              <td class="text-end">
+                <button class="maintain-button maintain-button--ghost" type="button"
+                        data-bs-toggle="modal" data-bs-target="#editChemModal"
+                        data-id="{{ r.id }}"
+                        data-chem="{{ r.type_id }}"
+                        data-date="{{ r.out_date.strftime('%Y-%m-%d') if r.out_date else '' }}"
+                        data-amount="{{ '%.1f'|format(r.qty) }}"
+                        data-remark="{{ r.remark or '' }}">
+                  编辑
+                </button>
+                <form class="d-inline" method="post" action="{{ url_for('main.record_chem_delete', rid=r.id) }}"
+                      onsubmit="return confirm('确认删除该化学品出库记录？');">
+                  <button class="maintain-button maintain-button--danger" type="submit">删除</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6">
+                <div class="maintain-empty">
+                  <span>暂无化学品出库记录</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+    <nav class="maintain-pagination maintain-pagination--records" aria-label="Chemical records pagination">
+      {% for p in range(1, chem_records.pages + 1) %}
+        <a class="maintain-page-link {% if p == chem_records.page %}active{% endif %}"
+           href="{{ url_for('main.maintain', c_page=p) }}#records">
+          {{ p }}
+        </a>
+      {% endfor %}
+    </nav>
+  </section>
+
+  <section class="maintain-danger-card">
+    <div>
+      <h2>危险操作区域</h2>
+      <p>此操作将清除化学品出库记录，操作不可逆，请谨慎使用。</p>
+    </div>
+    <form method="post" action="{{ url_for('main.reset_data') }}"
+          onsubmit="return confirm('确定重置化学品出库记录吗？')">
+      <button class="maintain-button maintain-button--danger-fill" type="submit">数据重置</button>
+    </form>
+  </section>
+</div>
+
+<div class="modal fade maintain-modal" id="addMachineModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">添加机台</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{{ url_for('main.add_machine') }}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">机台名称</label>
+            <input name="name" class="form-control" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="maintain-button" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="maintain-button maintain-button--primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade maintain-modal" id="addChemicalModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">添加化学品</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{{ url_for('main.add_chemical') }}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">化学品名称</label>
+            <input name="name" class="form-control" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="maintain-button" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="maintain-button maintain-button--primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade maintain-modal" id="editChemModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" id="chemEditForm">
+      <div class="modal-header">
+        <h5 class="modal-title">编辑化学品出库</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" name="id" id="chemId">
+        <div class="mb-2">
+          <label class="form-label">化学品</label>
+          <select class="form-select" name="chemical_id" id="chemSel">
+            {% for c in all_chems %}
+              <option value="{{ c.id }}">{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">出库日期</label>
+          <input type="date" class="form-control" name="out_date" id="chemDate">
+        </div>
+        <div class="mb-2">
+          <label class="form-label">瓶数</label>
+          <input type="number" step="0.1" class="form-control" name="amount" id="chemAmt">
+        </div>
+        <div class="mb-2">
+          <label class="form-label">备注</label>
+          <input type="text" class="form-control" name="remark" id="chemRemark">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="maintain-button maintain-button--primary" type="submit">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  const editChemModal = document.getElementById('editChemModal');
+  editChemModal?.addEventListener('show.bs.modal', ev => {
+    const btn = ev.relatedTarget;
+    const id = btn.getAttribute('data-id');
+    document.getElementById('chemId').value = id;
+    document.getElementById('chemSel').value = btn.getAttribute('data-chem');
+    document.getElementById('chemDate').value = btn.getAttribute('data-date') || '';
+    document.getElementById('chemAmt').value = btn.getAttribute('data-amount') || '';
+    document.getElementById('chemRemark').value = btn.getAttribute('data-remark') || '';
+    document.getElementById('chemEditForm').action =
+      "{{ url_for('main.record_chem_update', rid=0) }}".replace('/0', '/' + id);
+  });
+
+  document.getElementById('chk-all-chem')?.addEventListener('change', ev => {
+    document.querySelectorAll('.chk-chem').forEach(chk => { chk.checked = ev.target.checked; });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="home-dashboard">
+  <section class="home-hero">
+    <div class="home-hero__eyebrow">Laboratory Management</div>
+    <h1>欢迎使用光刻管理系统</h1>
+  </section>
+
+  <section class="home-module-grid" aria-label="Module navigation">
+    <a href="/chemical" class="home-module-card">
+      <div class="home-module-card__icon">CH</div>
+      <div class="home-module-card__body">
+        <h2>化学品库存</h2>
+      </div>
+      <div class="home-module-card__cta">进入模块 →</div>
+    </a>
+
+    <a href="{{ url_for('main.machine_baseline_index') }}" class="home-module-card">
+      <div class="home-module-card__icon">BL</div>
+      <div class="home-module-card__body">
+        <h2>机台 Baseline</h2>
+      </div>
+      <div class="home-module-card__cta">进入模块 →</div>
+    </a>
+
+    <a href="{{ url_for('main.maintain') }}" class="home-module-card">
+      <div class="home-module-card__icon">DM</div>
+      <div class="home-module-card__body">
+        <h2>数据维护</h2>
+      </div>
+      <div class="home-module-card__cta">进入模块 →</div>
+    </a>
+  </section>
+</div>
+{% endblock %}

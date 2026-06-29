@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_data.breadcrumb }} - 光刻管理系统</title>
+  <link href="{{ url_for('static', filename='css/baseline_v2.css') }}?v=20260612tabs" rel="stylesheet">
+</head>
+<body>
+  <header class="bv2-topbar">
+    <div class="bv2-topbar__inner">
+      <a class="bv2-brand" href="{{ url_for('main.home') }}">光刻管理系统</a>
+      <nav class="bv2-nav" aria-label="主导航">
+        <a href="{{ url_for('main.home') }}">首页</a>
+        <a href="/chemical/">化学品库</a>
+        <a href="/machine/baseline" class="is-active">机台Baseline</a>
+        <a href="{{ url_for('main.maintain') }}">数据维护</a>
+      </nav>
+      <div class="bv2-actions" aria-label="全局操作">
+        <button class="bv2-icon-button" type="button" aria-label="搜索">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.4-4.4m2.4-5.1a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
+        </button>
+        <button class="bv2-icon-button" type="button" aria-label="通知">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Zm-4.3 12a2 2 0 0 1-3.4 0"/></svg>
+        </button>
+        <button class="bv2-icon-button" type="button" aria-label="帮助">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.1 9a3 3 0 1 1 5.8 1c-.6 1.1-1.8 1.5-2.4 2.4-.3.4-.5.9-.5 1.6m0 4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/></svg>
+        </button>
+        <div class="bv2-user">admin</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="bv2-page" data-machine-code="{{ page_data.machine_code }}" data-sheet-code="{{ page_data.sheet_code }}">
+    <section class="bv2-titlebar baseline-page-header">
+      <div>
+        <div class="bv2-breadcrumb">{{ page_data.breadcrumb }}</div>
+        <h1>{{ page_data.page_title }}</h1>
+        {% if page_data.metric_tabs %}
+          <nav class="bv2-sheet-tabs bv2-metric-tabs" aria-label="MLA150 metric navigation">
+            {% for tab in page_data.metric_tabs %}
+              <a
+                class="bv2-sheet-tab bv2-metric-tab {% if tab.active %}is-active{% endif %}"
+                href="{{ tab.url }}"
+                {% if tab.active %}aria-current="page"{% endif %}
+              >{{ tab.label }}</a>
+            {% endfor %}
+          </nav>
+        {% endif %}
+      </div>
+      <div class="bv2-page-actions">
+        <button class="bv2-button" type="button" id="bv2ImportButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12 4 4m-4-4-4 4M5 14v5h14v-5"/></svg>
+          导入
+        </button>
+        <button class="bv2-button" type="button" id="bv2ExportButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9m0 12 4-4m-4 4-4-4M5 10V5h14v5"/></svg>
+          导出
+        </button>
+        <button class="bv2-button" type="button" id="bv2ColumnConfigButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14M8 7v0M16 12v0M11 17v0"/></svg>
+          列配置
+        </button>
+        <button class="bv2-button" type="button" id="bv2ChartConfigButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16l4-4 3 3 5-7"/></svg>
+          图配置
+        </button>
+        <button class="bv2-button" type="button" id="bv2TabConfigButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6M14 7h6M4 12h16M4 17h10"/></svg>
+          Tab配置
+        </button>
+        <button class="bv2-button bv2-button--primary" type="button" id="bv2AddRecordButton">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          新增记录
+        </button>
+      </div>
+    </section>
+
+    <section class="bv2-filterbar baseline-filter-bar" aria-label="筛选工具条">
+      {% for filter in page_data.filter_items %}
+        {% if filter.type == "search" %}
+          <label class="bv2-field bv2-field--search baseline-search-field">
+            <input type="search" aria-label="{{ filter.aria_label }}" placeholder="{{ filter.placeholder }}">
+          </label>
+        {% elif filter.type == "select" %}
+          <label class="bv2-field bv2-field--compact {{ filter.class|default('') }}">
+            <span>{{ filter.label }}</span>
+            <select aria-label="{{ filter.aria_label }}">
+              {% for option in filter.options %}
+                <option {% if option == filter.value %}selected{% endif %}>{{ option }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        {% elif filter.type == "readonly" %}
+          <label class="bv2-field bv2-field--compact {{ filter.class|default('') }}">
+            <span>{{ filter.label }}</span>
+            <input type="text" aria-label="{{ filter.aria_label }}" value="{{ filter.value }}" readonly>
+          </label>
+        {% endif %}
+      {% endfor %}
+      <button class="bv2-button" type="button">重置</button>
+    </section>
+
+    <section class="bv2-panel">
+      <div class="bv2-panel__header">
+        <h2>{{ page_data.chart_section_title }}</h2>
+      </div>
+      <div class="bv2-chart-grid">
+        {% for chart in page_data.charts %}
+          <article class="bv2-chart-card">
+            <div class="bv2-chart-card__header">
+              <h3>{{ chart.title }}</h3>
+              <button class="bv2-more-button" type="button" data-chart-config-shortcut data-chart-id="{{ chart.id }}" aria-label="{{ chart.title }} 更多操作">...</button>
+            </div>
+            <div class="bv2-chart" id="chart-{{ chart.id }}"></div>
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="bv2-data-layout">
+      <article class="bv2-panel bv2-table-panel baseline-table-card">
+        <div class="bv2-panel__header bv2-data-header">
+          <div class="bv2-data-header__title">
+            <h2>{{ page_data.data_title }}</h2>
+            <button class="bv2-table-filter-toggle" type="button" id="bv2TableFilterButton">筛选</button>
+          </div>
+          <button class="bv2-button bv2-button--danger bv2-bulk-delete" type="button" id="bv2BulkDeleteButton" hidden disabled>删除选中</button>
+          <div class="bv2-summary-chips" aria-label="当前指标摘要">
+            {% for chip in page_data.summary_chips %}
+              <span class="bv2-summary-chip">
+                <span>{{ chip.label }}</span>
+                <strong class="{% if chip.status %}bv2-summary-chip__status{% endif %}">{{ chip.value }}</strong>
+              </span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="bv2-table-wrap baseline-table-scroll">
+          <table class="bv2-table baseline-table {% if page_data.table_columns|length <= 15 %}bv2-table--fit{% else %}bv2-table--scroll{% endif %}" style="--bv2-data-columns: {{ [page_data.table_columns|length, 15]|min }}">
+            <thead>
+              <tr>
+                <th class="bv2-table-check-cell">
+                  <label class="bv2-check" title="全选">
+                    <input class="bv2-check__input" type="checkbox" data-select-all-rows>
+                    <span class="bv2-check__box" aria-hidden="true"></span>
+                  </label>
+                </th>
+                {% for column in page_data.table_columns %}
+                  <th>{{ column.label }}</th>
+                {% endfor %}
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in page_data.rows %}
+                <tr data-row-id="{{ row.id }}">
+                  <td class="bv2-table-check-cell">
+                    <label class="bv2-check" title="选择行">
+                      <input class="bv2-check__input" type="checkbox" data-select-row value="{{ row.id }}">
+                      <span class="bv2-check__box" aria-hidden="true"></span>
+                    </label>
+                  </td>
+                  {% for column in page_data.table_columns %}
+                    <td>{{ row[column.key] }}</td>
+                  {% endfor %}
+                  <td>
+                    <button class="bv2-table-action" type="button" data-edit-row data-row-id="{{ row.id }}">编辑</button>
+                    <button class="bv2-table-action bv2-table-action--danger" type="button" data-delete-row data-row-id="{{ row.id }}">删除</button>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="bv2-pagination">
+          <span>{{ page_data.pagination.total_label }}</span>
+          <div class="bv2-page-numbers">
+            <button type="button" disabled>上一页</button>
+            <button type="button" class="is-active">1</button>
+            <button type="button">2</button>
+            <button type="button">3</button>
+            <button type="button">下一页</button>
+          </div>
+          <label>
+            <select aria-label="每页条数">
+              {% for option in page_data.pagination.page_size_options %}
+                <option>{{ option }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <div class="bv2-modal" id="bv2Modal" hidden>
+    <div class="bv2-modal__backdrop" data-modal-close></div>
+    <section class="bv2-modal__panel" role="dialog" aria-modal="true" aria-labelledby="bv2ModalTitle">
+      <header class="bv2-modal__header">
+        <h2 id="bv2ModalTitle"></h2>
+        <button class="bv2-icon-button" type="button" data-modal-close aria-label="关闭">×</button>
+      </header>
+      <div class="bv2-modal__body" id="bv2ModalBody"></div>
+      <footer class="bv2-modal__footer" id="bv2ModalFooter"></footer>
+    </section>
+  </div>
+
+  <div class="bv2-toast" id="bv2Toast" hidden></div>
+
+  <script>
+    window.BASELINE_V2_DATA = {{ page_data | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/baseline_v2.js') }}?v=20260612tabs"></script>
+</body>
+</html>

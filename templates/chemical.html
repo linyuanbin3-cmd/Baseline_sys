@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="chem-dashboard">
+  <section class="chem-page-header">
+    <div>
+      <div class="chem-breadcrumb">Inventory / Chemical</div>
+      <h1>Chemical Inventory</h1>
+    </div>
+    <div class="chem-actions">
+      <button class="chem-button chem-button--primary" type="button" data-bs-toggle="modal" data-bs-target="#chemOutModal">出库</button>
+      <button id="chemExportCsv" class="chem-button" type="button">导出 CSV</button>
+      <button id="chemImportBtn" class="chem-button" type="button" data-bs-toggle="modal" data-bs-target="#chemImportModal">导入 CSV</button>
+      <button id="chemRefresh" class="chem-button" type="button">刷新统计</button>
+    </div>
+  </section>
+
+  <section class="chem-summary-grid" aria-label="Chemical summary">
+    <article class="chem-summary-card">
+      <span>当前化学品</span>
+      <strong>{{ chem_summary.current_chemical }}</strong>
+    </article>
+    <article class="chem-summary-card">
+      <span>30天总出库</span>
+      <strong>{{ "%.1f"|format(chem_summary.recent_total) }}</strong>
+    </article>
+    <article class="chem-summary-card">
+      <span>最近出库日期</span>
+      <strong>{{ chem_summary.latest_out_date }}</strong>
+    </article>
+    <article class="chem-summary-card">
+      <span>最近出库人</span>
+      <strong>{{ chem_summary.latest_out_person }}</strong>
+    </article>
+  </section>
+
+  <section class="chem-panel chem-chart-panel">
+    <div class="chem-panel__header">
+      <div>
+        <h2>耗用趋势 / Usage Trend</h2>
+      </div>
+      <label class="chem-select-field">
+        <span>Chemical</span>
+        <select id="chemSelect" class="form-select">
+          {% for c in chemicals %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="chem-chart-frame">
+      <div id="chemUsageChart"></div>
+    </div>
+  </section>
+
+  <section class="chem-panel">
+    <div class="chem-panel__header">
+      <div>
+        <h2>出库记录 / Outbound Records</h2>
+      </div>
+    </div>
+    <div class="chem-table-wrap">
+      <table class="chem-table" id="chemTable">
+        <thead>
+          <tr>
+            <th>化学品</th>
+            <th>出库日期</th>
+            <th>瓶数</th>
+            <th>出库人</th>
+            <th>机台</th>
+            <th>耗用时间</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in chem_outs %}
+          <tr>
+            <td>{{ r.type.name }}</td>
+            <td>{{ r.out_date.strftime("%Y-%m-%d") }}</td>
+            <td>{{ "%.1f"|format(r.qty) }}</td>
+            {% set u = chem_usage.get(r.id, {}) %}
+            <td>{{ u.get('out_person') or '-' }}</td>
+            <td>{{ u.get('machine') or '-' }}</td>
+            <td>{{ u.get('used_time') or '-' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="modal fade chem-modal" id="chemOutModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="chemOutForm">
+        <div class="modal-header">
+          <h5 class="modal-title">化学品出库</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">化学品</label>
+            <select class="form-select" name="chemical_id" required>
+              <option value="">请选择化学品</option>
+              {% for c in chemicals %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">出库日期</label>
+            <input type="date" class="form-control" name="out_date" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">瓶数</label>
+            <input type="number" step="0.1" min="0.1" class="form-control" name="amount" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">出库人</label>
+            <input class="form-control" name="out_person" placeholder="可选">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">机台</label>
+            <select class="form-select" name="machine">
+              <option value="">请选择机台</option>
+              {% for m in machines %}<option value="{{ m.name }}">{{ m.name }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="chem-button" data-bs-dismiss="modal">取消</button>
+          <button class="chem-button chem-button--primary" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade chem-modal" id="chemImportModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="chemImportForm" enctype="multipart/form-data">
+        <div class="modal-header">
+          <h5 class="modal-title">导入 CSV</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="file" name="file" accept=".csv" class="form-control" required>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="chem-button" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="chem-button chem-button--primary">导入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+<script>
+(function(){
+  const chartDom = document.getElementById('chemUsageChart');
+  const chart = echarts.init(chartDom);
+  const sel = document.getElementById('chemSelect');
+
+  function emptyTip(text){
+    chart.clear();
+    chart.setOption({ title:{ text, left:'center', top:'middle',
+      textStyle:{ color:'#8A94A6', fontSize:14, fontWeight: 500 } } }, true);
+  }
+
+  async function loadSeries(name){
+    try{
+      const res = await fetch('/chemical/api/chem_usage_data/' + encodeURIComponent(name));
+      const data = await res.json();
+      if(!Array.isArray(data) || data.length === 0){
+        emptyTip(name + ' 暂无耗用数据');
+        return;
+      }
+
+      const x0 = data.map(d => d.date);
+      const y0 = data.map(d => d.value);
+      const MAX_POINTS = 30, DEFAULT_POINTS = 10;
+      const cutStart = Math.max(0, x0.length - MAX_POINTS);
+      const xS = x0.slice(cutStart);
+      const yS = y0.slice(cutStart);
+      const startIdx = Math.max(0, xS.length - DEFAULT_POINTS);
+      const endIdx   = xS.length - 1;
+
+      chart.setOption({
+        color: ['#1677ff'],
+        title:{ text: name + ' 耗用趋势', left:'center', top: 24,
+          textStyle:{ color:'#1D1D1F', fontSize:14, fontWeight: 600 } },
+        tooltip:{ trigger:'axis', backgroundColor:'rgba(255,255,255,0.96)',
+          borderColor:'#E6EAF0', borderWidth:1, textStyle:{ color:'#1D1D1F', fontSize:12 },
+          formatter: p => `${p[0].axisValue}<br/>耗用时间：${p[0].data} 天/瓶` },
+        grid:{ top:82, left:56, right:76, bottom:66, containLabel:true },
+        xAxis:{ type:'category', data: xS, boundaryGap:false,
+                axisLine:{ lineStyle:{ color:'#D9E0EA' } },
+                axisLabel:{ rotate:30, formatter:v=>v.replace(/-/g,''), hideOverlap:true, color:'#6B7280', fontSize:11 } },
+        yAxis:{ type:'value', name:'天/瓶', minInterval:0.1,
+                axisLabel:{ color:'#6B7280', fontSize:11 },
+                splitLine:{ lineStyle:{ color:'#EEF2F7' } } },
+        dataZoom:[
+          { type:'inside', startValue: startIdx, endValue: endIdx },
+          { type:'slider', height:22, bottom:16, startValue: startIdx, endValue: endIdx,
+            borderColor:'transparent', backgroundColor:'#F1F5FF',
+            fillerColor:'rgba(22,119,255,0.16)', showDetail:false }
+        ],
+        series:[{ type:'line', smooth:true, data: yS, symbol:'circle', symbolSize:6,
+          lineStyle:{ width:2.4 }, itemStyle:{ borderColor:'#FFFFFF', borderWidth:2 },
+          areaStyle:{ color:{ type:'linear', x:0, y:0, x2:0, y2:1,
+            colorStops:[{ offset:0, color:'rgba(22,119,255,0.14)' }, { offset:1, color:'rgba(22,119,255,0.01)' }] } } }]
+      }, true);
+    }catch(e){ emptyTip('加载失败'); }
+  }
+
+  sel.addEventListener('change', e => loadSeries(e.target.value));
+  if(sel.value){ loadSeries(sel.value); } else { emptyTip('请先添加化学品'); }
+
+  document.getElementById('chemOutForm')?.addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try{
+      await axios.post('/chemical/chem_outbound', fd);
+      alert('出库登记成功'); location.reload();
+    }catch(err){ alert('出库失败：' + (err.response?.data?.msg||'')); }
+  });
+
+  document.getElementById('chemExportCsv')?.addEventListener('click', () => {
+    window.location.href = '/chemical/chem_export_csv';
+  });
+
+  document.getElementById('chemImportForm')?.addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try{
+      const res = await axios.post('/chemical/chem_import_csv', fd);
+      alert(res.data.msg || '导入成功'); location.reload();
+    }catch(err){ alert('导入失败：' + (err.response?.data?.msg || '未知错误')); }
+  });
+
+  document.getElementById('chemRefresh')?.addEventListener('click', ()=>{
+    if(sel.value) loadSeries(sel.value);
+  });
+
+  window.addEventListener('resize', ()=>chart.resize());
+})();
+</script>
+{% endblock %}
