@@ -491,7 +491,7 @@
       <nav class="submit-nav" aria-label="主导航">
         <a href="{{ url_for('main.home') }}">首页</a>
         <a href="{{ url_for('main.machine_baseline_index') }}" class="is-active">机台 Baseline</a>
-        <a href="{{ url_for('main.maintain') }}">数据维护</a>
+        <a href="{{ url_for('main.baseline_config') }}">数据维护</a>
       </nav>
     </div>
   </header>
@@ -527,8 +527,8 @@
               <div class="submit-grid">
                 {% for col in page_data.columns if col.key in base_keys %}
                   {% set unit = "%" if col.type == "percentage" else (col.unit|default("")) %}
-                  {% set required = col.key != "remark" and (col.system or col.unique or col.key in ["date", "record_date"]) %}
-                  {% set calculated = col.type == "calculated" %}
+                  {% set required = col.key != "remark" and (col.required or col.system or col.unique or col.key in ["date", "record_date"]) %}
+                  {% set calculated = col.type == "calculated" or col.source == "calculated" %}
                   <div class="submit-field {% if calculated %}is-calculated{% endif %}" data-field-key="{{ col.key }}">
                     <label>{% if required %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
                     <div class="submit-input-wrap {% if unit %}has-unit{% endif %}">
@@ -551,16 +551,16 @@
               <div class="submit-grid">
                 {% for col in page_data.columns if col.key not in base_keys %}
                   {% set unit = "%" if col.type == "percentage" else (col.unit|default("")) %}
-                  {% set calculated = col.type == "calculated" %}
+                  {% set calculated = col.type == "calculated" or col.source == "calculated" %}
                   <div class="submit-field {% if calculated %}is-calculated{% endif %}" data-field-key="{{ col.key }}">
-                    <label>{% if col.unique %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
+                    <label>{% if col.required or col.unique %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
                     <div class="submit-input-wrap {% if unit %}has-unit{% endif %}">
                       <input
                         name="{{ col.key }}"
                         type="{% if col.type == 'date' %}date{% elif col.type in ['number', 'percentage', 'calculated'] %}number{% else %}text{% endif %}"
                         {% if col.type in ['number', 'percentage', 'calculated'] %}step="any"{% endif %}
                         {% if calculated %}readonly placeholder="自动计算"{% endif %}
-                        {% if col.unique and not calculated %}required{% endif %}
+                        {% if (col.required or col.unique) and not calculated %}required{% endif %}
                       >
                       {% if unit %}<span class="submit-unit">{{ unit }}</span>{% endif %}
                     </div>

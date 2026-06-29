@@ -12,9 +12,8 @@
       <a class="bv2-brand" href="{{ url_for('main.home') }}">光刻管理系统</a>
       <nav class="bv2-nav" aria-label="主导航">
         <a href="{{ url_for('main.home') }}">首页</a>
-        <a href="/chemical/">化学品库</a>
         <a href="/machine/baseline" class="is-active">机台Baseline</a>
-        <a href="{{ url_for('main.maintain') }}">数据维护</a>
+        <a href="{{ url_for('main.baseline_config') }}">数据维护</a>
       </nav>
       <div class="bv2-actions" aria-label="全局操作">
         <button class="bv2-icon-button" type="button" aria-label="搜索">

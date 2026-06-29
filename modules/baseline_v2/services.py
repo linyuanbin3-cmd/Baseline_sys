@@ -1124,8 +1124,15 @@ def field_template_fields(columns: list[dict]) -> list[dict]:
         is_calculated = field_type == "calculated"
         is_system = bool(col.get("system"))
         is_remark = col.get("key") == "remark"
-        source = "自动计算" if is_calculated else "系统字段" if is_system else "手填"
-        is_importable = not is_calculated and (not is_system or col.get("key") in {"date", "recipe"} or is_remark)
+        source = col.get("source") or ("calculated" if is_calculated else "system" if is_system else "manual")
+        if source not in {"manual", "system", "calculated"}:
+            source = "calculated" if is_calculated else "system" if is_system else "manual"
+        is_importable = bool(
+            col.get(
+                "importable",
+                not is_calculated and source != "calculated" and (not is_system or col.get("key") in {"date", "recipe"} or is_remark),
+            )
+        )
         result.append(
             {
                 "order": col.get("order") or index,
@@ -1133,8 +1140,11 @@ def field_template_fields(columns: list[dict]) -> list[dict]:
                 "label": col.get("label") or col.get("key"),
                 "type": field_type,
                 "unit": col.get("unit") or "",
-                "required": bool(col.get("unique") or (is_system and not is_remark)),
+                "visible": bool(col.get("visible", True)),
+                "export": bool(col.get("export", True)),
+                "required": bool(col.get("required", col.get("unique") or (is_system and not is_remark))),
                 "source": source,
+                "system": is_system,
                 "importable": is_importable,
                 "editable": False,
             }
@@ -1161,6 +1171,10 @@ def import_template_headers(machine_code: str, sheet_code: str) -> list[str]:
         if key in {"date", "record_date", "recipe", "remark"}:
             continue
         if col.get("type") == "calculated":
+            continue
+        if col.get("source") == "calculated":
+            continue
+        if col.get("importable") is False:
             continue
         if col.get("system") and not col.get("unique"):
             continue
@@ -1717,6 +1731,10 @@ def validate_payload(machine_code: str, sheet_code: str, payload: dict) -> Servi
             return ServiceResult(False, error="Data_type is required")
         for col in all_columns(machine_code, sheet_code):
             value = payload.get(col["key"])
+            if col.get("type") == "calculated" or col.get("source") == "calculated":
+                continue
+            if col.get("required") and not clean_text(value):
+                return ServiceResult(False, error=f"{col.get('label', col['key'])} is required")
             if clean_text(value) == "":
                 continue
             if col.get("type") in {"number", "percentage"}:
@@ -1999,7 +2017,11 @@ def missing_import_required_headers(machine_code: str, sheet_code: str, raw_rows
 
 def normalize_single_project_import_row(machine_code: str, sheet_code: str, raw_row: dict, columns: list[dict]) -> tuple[dict, list[str]]:
     labels = import_header_labels(machine_code, sheet_code, columns)
-    calculated_keys = {col["key"] for col in columns if col.get("type") == "calculated"}
+    calculated_keys = {
+        col["key"]
+        for col in columns
+        if col.get("type") == "calculated" or col.get("source") == "calculated" or col.get("importable") is False
+    }
     normalized = {}
     warnings = []
     for key, value in raw_row.items():
@@ -2030,7 +2052,7 @@ def validate_single_project_import_row(machine_code: str, sheet_code: str, row: 
             row["date"] = parsed.isoformat() if parsed else ""
         for col in columns:
             key = col["key"]
-            if col.get("type") == "calculated":
+            if col.get("type") == "calculated" or col.get("source") == "calculated" or col.get("importable") is False:
                 row.pop(key, None)
                 continue
             value = row.get(key)
@@ -2069,7 +2091,9 @@ def import_field_required(col: dict) -> bool:
     key = col.get("key")
     if key in {"date", "record_date", "remark"} or col.get("type") == "calculated":
         return False
-    return bool(col.get("unique") or (col.get("system") and key != "remark"))
+    if col.get("source") == "calculated" or col.get("importable") is False:
+        return False
+    return bool(col.get("required", col.get("unique") or (col.get("system") and key != "remark")))
 
 
 def import_empty_row(row: dict) -> bool:
@@ -2421,25 +2445,44 @@ def validate_column_config(machine_code: str, sheet_code: str, config: dict) -> 
         return ServiceResult(False, error="Column config must include columns")
     deleted_columns = config.get("deleted_columns") or []
     columns = normalize_column_order(columns)
+    allowed_types = {"date", "text", "number", "percentage", "select", "calculated"}
+    allowed_sources = {"manual", "system", "calculated"}
     seen_keys = set()
     for index, col in enumerate(columns, start=1):
         col["order"] = index
-        col.setdefault("visible", True)
-        col.setdefault("export", True)
+        col["label"] = clean_text(col.get("label"))
+        col["type"] = clean_text(col.get("type") or "text")
+        col["unit"] = clean_text(col.get("unit"))
+        col["visible"] = bool(col.get("visible", True))
+        col["export"] = bool(col.get("export", True))
+        col["required"] = bool(col.get("required", False))
+        col["importable"] = bool(col.get("importable", True))
+        col["system"] = bool(col.get("system", False))
+        col["source"] = clean_text(col.get("source") or ("calculated" if col["type"] == "calculated" else "system" if col["system"] else "manual"))
         key = col.get("key", "")
         if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key):
             return ServiceResult(False, error="Column key is invalid")
+        if not col["label"]:
+            return ServiceResult(False, error="Column label is required")
+        if col["type"] not in allowed_types:
+            return ServiceResult(False, error="Column type is invalid")
+        if col["source"] not in allowed_sources:
+            return ServiceResult(False, error="Column source is invalid")
         if key in seen_keys:
             return ServiceResult(False, error="Column key must be unique")
         if key in deleted_columns:
             return ServiceResult(False, error="Column key was already deleted")
         seen_keys.add(key)
-        if col.get("type") == "calculated":
+        if col["type"] == "calculated" or col["source"] == "calculated":
+            col["type"] = "calculated"
+            col["source"] = "calculated"
+            col["importable"] = False
             col["formula"] = normalize_formula_functions(col.get("formula", ""))
-            try:
-                safe_formula_eval(col.get("formula", ""), {c["key"]: 1 for c in all_columns(machine_code, sheet_code)})
-            except Exception as exc:
-                return ServiceResult(False, error=f"Invalid formula: {exc}")
+            if col["formula"]:
+                try:
+                    safe_formula_eval(col.get("formula", ""), {c["key"]: 1 for c in all_columns(machine_code, sheet_code)})
+                except Exception as exc:
+                    return ServiceResult(False, error=f"Invalid formula: {exc}")
     return ServiceResult(True, {"columns": columns, "deleted_columns": deleted_columns})
 
 

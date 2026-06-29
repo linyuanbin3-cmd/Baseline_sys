@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -29,9 +29,8 @@
     </div>
     <div class="app-top-nav__center">
       <a class="app-top-nav__link {% if request.path == '/home' %}active{% endif %}" href="{{ url_for('main.home') }}">首页</a>
-      <a class="app-top-nav__link {% if request.path.startswith('/chemical') %}active{% endif %}" href="/chemical">化学品库</a>
       <a class="app-top-nav__link {% if request.path.startswith('/machine') %}active{% endif %}" href="{{ url_for('main.machine_baseline_index') }}">机台Baseline</a>
-      <a class="app-top-nav__link {% if request.path.startswith('/maintain') %}active{% endif %}" href="{{ url_for('main.maintain') }}">数据维护</a>
+      <a class="app-top-nav__link {% if request.path.startswith('/maintain') %}active{% endif %}" href="{{ url_for('main.baseline_config') }}">数据维护</a>
     </div>
     <div class="app-top-nav__right">
       <span class="app-top-nav__meta">实验室资产管理</span>

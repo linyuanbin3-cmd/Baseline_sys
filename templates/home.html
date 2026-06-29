@@ -1,35 +1,44 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="home-dashboard">
-  <section class="home-hero">
-    <div class="home-hero__eyebrow">Laboratory Management</div>
-    <h1>欢迎使用光刻管理系统</h1>
+  <section class="home-entry-header">
+    <div>
+      <h1>光刻管理系统</h1>
+      <p>按模块进入 Baseline 数据提交、趋势查看和配置维护。</p>
+    </div>
   </section>
 
-  <section class="home-module-grid" aria-label="Module navigation">
-    <a href="/chemical" class="home-module-card">
-      <div class="home-module-card__icon">CH</div>
-      <div class="home-module-card__body">
-        <h2>化学品库存</h2>
-      </div>
-      <div class="home-module-card__cta">进入模块 →</div>
-    </a>
-
-    <a href="{{ url_for('main.machine_baseline_index') }}" class="home-module-card">
-      <div class="home-module-card__icon">BL</div>
-      <div class="home-module-card__body">
-        <h2>机台 Baseline</h2>
-      </div>
-      <div class="home-module-card__cta">进入模块 →</div>
-    </a>
-
-    <a href="{{ url_for('main.maintain') }}" class="home-module-card">
-      <div class="home-module-card__icon">DM</div>
-      <div class="home-module-card__body">
-        <h2>数据维护</h2>
-      </div>
-      <div class="home-module-card__cta">进入模块 →</div>
-    </a>
+  <section class="home-entry-panel">
+    <header class="home-entry-panel__head">
+      <h2>系统模块</h2>
+      <span>内网使用</span>
+    </header>
+    <div class="home-entry-table-wrap">
+      <table class="home-entry-table">
+        <thead>
+          <tr>
+            <th>模块</th>
+            <th>定位</th>
+            <th>主要入口</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>机台 Baseline</strong></td>
+            <td>按机台查找 Baseline 监控项目</td>
+            <td>提交数据 / 查看趋势 / 批量导入</td>
+            <td><a href="{{ url_for('main.machine_baseline_index') }}">进入</a></td>
+          </tr>
+          <tr>
+            <td><strong>数据维护</strong></td>
+            <td>低频配置维护</td>
+            <td>字段模板 / 计算规则 / 判定规则 / 记录周期</td>
+            <td><a href="{{ url_for('main.baseline_config') }}">进入</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </div>
 {% endblock %}
