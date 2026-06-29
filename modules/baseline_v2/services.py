@@ -3025,6 +3025,192 @@ def validate_trend_display_config(machine_code: str, sheet_code: str, config: di
 
 ALLOWED_BASELINE_STATUSES = {"normal", "pending", "warning", "abnormal", "unconfigured"}
 ALLOWED_JUDGMENT_OPERATORS = {"<", "<=", ">", ">=", "==", "!=", "between", "outside"}
+BASELINE_STATUS_PRIORITY = {
+    "normal": 0,
+    "pending": 1,
+    "warning": 2,
+    "abnormal": 3,
+    "unconfigured": 4,
+}
+
+
+def highest_status(statuses: list[str]) -> str:
+    valid = [status for status in statuses if status in BASELINE_STATUS_PRIORITY]
+    if not valid:
+        return "normal"
+    return max(valid, key=lambda status: BASELINE_STATUS_PRIORITY[status])
+
+
+def coerce_status(status: Any, fallback: str = "normal") -> str:
+    text = clean_text(status)
+    return text if text in BASELINE_STATUS_PRIORITY else fallback
+
+
+def payload_number(row_or_payload: dict, field: str) -> tuple[float | None, str | None]:
+    value = row_or_payload.get(field)
+    if clean_text(value) == "":
+        return None, f"Missing value for field: {field}"
+    try:
+        return parse_number(value, field), None
+    except ValueError as exc:
+        return None, str(exc)
+
+
+def judgment_rule_matches(value: float, rule: dict) -> bool:
+    operator = rule.get("operator")
+    if operator == "<":
+        return value < float(rule["value"])
+    if operator == "<=":
+        return value <= float(rule["value"])
+    if operator == ">":
+        return value > float(rule["value"])
+    if operator == ">=":
+        return value >= float(rule["value"])
+    if operator == "==":
+        return value == float(rule["value"])
+    if operator == "!=":
+        return value != float(rule["value"])
+    if operator == "between":
+        return float(rule["lower"]) <= value <= float(rule["upper"])
+    if operator == "outside":
+        return value < float(rule["lower"]) or value > float(rule["upper"])
+    return False
+
+
+def evaluate_record_status(machine_code: str, sheet_code: str, row_or_payload: dict) -> dict:
+    config = get_judgment_rules_config(machine_code, sheet_code)
+    validation = validate_judgment_rules_config(machine_code, sheet_code, config)
+    if not validation.ok:
+        return {
+            "status": "unconfigured",
+            "messages": [validation.error or "Judgment rules are invalid"],
+            "matched_rules": [],
+        }
+    rules = [rule for rule in validation.data.get("rules", []) if rule.get("enabled")]
+    if not rules:
+        return {"status": "normal", "messages": [], "matched_rules": []}
+
+    messages = []
+    matched_rules = []
+    statuses = ["normal"]
+    for rule in rules:
+        field = rule.get("field")
+        value, error = payload_number(row_or_payload, field)
+        if error:
+            messages.append(error)
+            statuses.append("unconfigured")
+            continue
+        try:
+            matched = judgment_rule_matches(value, rule)
+        except (TypeError, ValueError) as exc:
+            messages.append(f"Invalid judgment rule {rule.get('id')}: {exc}")
+            statuses.append("unconfigured")
+            continue
+        if matched:
+            level = coerce_status(rule.get("level"), "warning")
+            statuses.append(level)
+            matched_rules.append(
+                {
+                    "id": rule.get("id"),
+                    "name": rule.get("name"),
+                    "field": field,
+                    "level": level,
+                    "message": rule.get("message") or rule.get("name") or rule.get("id"),
+                }
+            )
+            if rule.get("message"):
+                messages.append(rule["message"])
+    return {
+        "status": highest_status(statuses),
+        "messages": messages,
+        "matched_rules": matched_rules,
+    }
+
+
+def latest_date_to_datetime(value: Any) -> datetime | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return datetime.combine(value, datetime.min.time())
+    parsed = parse_date(value)
+    return datetime.combine(parsed, datetime.min.time()) if parsed else None
+
+
+def add_months(value: datetime, months: int) -> datetime:
+    month_index = value.month - 1 + months
+    year = value.year + month_index // 12
+    month = month_index % 12 + 1
+    month_lengths = [31, 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    day = min(value.day, month_lengths[month - 1])
+    return value.replace(year=year, month=month, day=day)
+
+
+def evaluate_recording_cycle_status(machine_code: str, sheet_code: str, latest_record_date: Any) -> dict:
+    config = get_recording_cycle_config(machine_code, sheet_code)
+    validation = validate_recording_cycle_config(machine_code, sheet_code, config)
+    if not validation.ok:
+        return {"status": "unconfigured", "messages": [validation.error or "Recording cycle is invalid"]}
+    config = validation.data
+    if not config.get("enabled"):
+        return {"status": "normal", "messages": []}
+    cycle = config.get("cycle") or {}
+    cycle_type = cycle.get("type")
+    if cycle_type == "manual":
+        return {"status": "normal", "messages": []}
+    latest_dt = latest_date_to_datetime(latest_record_date)
+    if not latest_dt:
+        return {"status": coerce_status(config.get("status_when_overdue"), "pending"), "messages": ["No baseline record found"]}
+    interval = float(cycle.get("interval") or 1)
+    grace_days = float(cycle.get("grace_days") or 0)
+    now = datetime.now()
+    if cycle_type == "daily":
+        due_at = latest_dt + timedelta(days=interval + grace_days)
+    elif cycle_type == "weekly":
+        due_at = latest_dt + timedelta(days=interval * 7 + grace_days)
+    elif cycle_type == "monthly":
+        due_at = add_months(latest_dt, int(interval)) + timedelta(days=grace_days)
+    elif cycle_type == "hours":
+        due_at = latest_dt + timedelta(hours=interval, days=grace_days)
+    else:
+        return {"status": "unconfigured", "messages": [f"Unsupported recording cycle type: {cycle_type}"]}
+    if now > due_at:
+        return {
+            "status": coerce_status(config.get("status_when_overdue"), "pending"),
+            "messages": [f"Recording cycle overdue since {due_at.strftime('%Y-%m-%d %H:%M:%S')}"],
+        }
+    return {"status": "normal", "messages": []}
+
+
+def field_template_status(machine_code: str, sheet_code: str) -> dict:
+    try:
+        columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    except Exception as exc:
+        return {"status": "unconfigured", "messages": [f"Field template invalid: {exc}"]}
+    if not columns:
+        return {"status": "unconfigured", "messages": ["Field template is empty"]}
+    return {"status": "normal", "messages": []}
+
+
+def evaluate_project_status(machine_code: str, sheet_code: str) -> dict:
+    template = field_template_status(machine_code, sheet_code)
+    rows = list_rows(machine_code, sheet_code)
+    latest = rows[0] if rows else {}
+    latest_date = latest.get("date") if latest else ""
+    cycle = evaluate_recording_cycle_status(machine_code, sheet_code, latest_date)
+    record = evaluate_record_status(machine_code, sheet_code, latest) if latest else {
+        "status": "normal",
+        "messages": [],
+        "matched_rules": [],
+    }
+    statuses = [template["status"], cycle["status"], record["status"]]
+    return {
+        "status": highest_status(statuses),
+        "messages": [*template.get("messages", []), *cycle.get("messages", []), *record.get("messages", [])],
+        "latest_record_date": latest_date or "",
+        "matched_rules": record.get("matched_rules", []),
+    }
 
 
 def validate_judgment_rules_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
