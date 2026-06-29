@@ -19,6 +19,7 @@ from .models import BaselinePageConfig, BaselineRecord
 
 
 IMPORT_PREVIEWS: dict[str, dict[str, Any]] = {}
+BATCH_IMPORT_PREVIEWS: dict[str, dict[str, Any]] = {}
 
 FORMULA_FUNCTIONS = {
     "MAX": max,
@@ -959,6 +960,33 @@ def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
     return page_data
 
 
+def build_import_page_data(machine_code: str, sheet_code: str, preview: dict | None = None, result: dict | None = None, error: str = "") -> dict:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    config = page_config(machine_code, sheet_code)
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    rows = list_rows(machine_code, sheet_code)
+    return {
+        "active_nav": "baseline",
+        "machine_code": machine_code,
+        "sheet_code": sheet_code,
+        "machine_name": MODULE_CONFIGS.get(machine_code, {}).get("module_label", machine_code),
+        "sheet_name": config.get("label", sheet_code),
+        "condition_object": submit_condition_object(machine_code, sheet_code, rows),
+        "field_template": f"{config.get('label', sheet_code)} 字段模板",
+        "field_count": len(columns),
+        "template_url": f"/maintain/baseline-config/import-template/{machine_code}/{sheet_code}",
+        "submit_url": f"/baseline/{machine_code}/{sheet_code}/submit",
+        "trend_url": f"/baseline/{machine_code}/{sheet_code}/trend",
+        "index_url": "/machine/baseline",
+        "preview_url": f"/baseline/{machine_code}/{sheet_code}/import/preview",
+        "confirm_url": f"/baseline/{machine_code}/{sheet_code}/import/confirm",
+        "preview": preview,
+        "result": result,
+        "error": error,
+        "display_columns": import_preview_columns(machine_code, sheet_code),
+    }
+
+
 def build_baseline_config_workspace_data() -> dict:
     ensure_storage()
     machines = []
@@ -1000,7 +1028,13 @@ def build_baseline_config_workspace_data() -> dict:
                     "name": f"{sheet.get('label', sheet_code)} 字段模板",
                     "machine_name": module.get("module_label", machine_code),
                     "project_name": sheet.get("label", sheet_code),
+                    "machine_code": machine_code,
+                    "sheet_code": sheet_code,
+                    "status": "active",
+                    "updated_at": "-",
                     "field_count": len(columns),
+                    "fields": field_template_fields(columns),
+                    "export_url": f"/maintain/baseline-config/import-template/{machine_code}/{sheet_code}",
                 }
             )
             trend_configs.append(
@@ -1041,6 +1075,7 @@ def build_baseline_config_workspace_data() -> dict:
         ]
 
     selected_rule = calculation_rules[0]
+    selected_template = field_templates[0] if field_templates else None
     categories = [
         {"key": "machines", "label": "机台配置", "count": len(machines)},
         {"key": "projects", "label": "Baseline 项目", "count": len(projects)},
@@ -1058,6 +1093,8 @@ def build_baseline_config_workspace_data() -> dict:
         "categories": categories,
         "calculation_rules": calculation_rules,
         "selected_rule": selected_rule,
+        "field_templates": field_templates,
+        "selected_template": selected_template,
         "available_fields": selected_rule.get("fields") or formula_fields,
         "formula_functions": ["MAX", "MIN", "AVERAGE", "ROUND", "ABS", "SUM", "COUNT"],
         "test_inputs": [
@@ -1078,6 +1115,65 @@ def build_baseline_config_workspace_data() -> dict:
             "template_count": len(field_templates),
         },
     }
+
+
+def field_template_fields(columns: list[dict]) -> list[dict]:
+    result = []
+    for index, col in enumerate(columns, start=1):
+        field_type = col.get("type") or "text"
+        is_calculated = field_type == "calculated"
+        is_system = bool(col.get("system"))
+        is_remark = col.get("key") == "remark"
+        source = "自动计算" if is_calculated else "系统字段" if is_system else "手填"
+        is_importable = not is_calculated and (not is_system or col.get("key") in {"date", "recipe"} or is_remark)
+        result.append(
+            {
+                "order": col.get("order") or index,
+                "key": col.get("key"),
+                "label": col.get("label") or col.get("key"),
+                "type": field_type,
+                "unit": col.get("unit") or "",
+                "required": bool(col.get("unique") or (is_system and not is_remark)),
+                "source": source,
+                "importable": is_importable,
+                "editable": False,
+            }
+        )
+    return result
+
+
+def import_template_headers(machine_code: str, sheet_code: str) -> list[str]:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    headers = []
+    seen = set()
+
+    def add_header(label: str) -> None:
+        if label and label not in seen:
+            headers.append(label)
+            seen.add(label)
+
+    add_header("Date")
+    if any(col.get("key") == "recipe" for col in columns):
+        add_header("Recipe / 型号")
+    for col in columns:
+        key = col.get("key")
+        if key in {"date", "record_date", "recipe", "remark"}:
+            continue
+        if col.get("type") == "calculated":
+            continue
+        if col.get("system") and not col.get("unique"):
+            continue
+        add_header(col.get("label") or key)
+    add_header("Remark")
+    return headers
+
+
+def export_blank_import_template(machine_code: str, sheet_code: str) -> bytes:
+    headers = import_template_headers(machine_code, sheet_code)
+    note = ["填写数据后再批量导入；自动计算字段不填写。"]
+    note.extend([""] * max(0, len(headers) - 1))
+    return write_xlsx([headers, note])
 
 
 def submit_condition_object(machine_code: str, sheet_code: str, rows: list[dict]) -> str:
@@ -1760,6 +1856,246 @@ def confirm_import(token: str, overwrite: bool = False) -> ServiceResult:
     db.session.commit()
     IMPORT_PREVIEWS.pop(token, None)
     return ServiceResult(True, {"written": written})
+
+
+def prepare_single_project_import(machine_code: str, sheet_code: str, filename: str, content: bytes) -> ServiceResult:
+    try:
+        machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+        if not filename.lower().endswith(".xlsx"):
+            return ServiceResult(False, error="Only XLSX import template is supported")
+        raw_rows = parse_import_file(filename, content)
+        columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+        missing_columns = missing_import_required_headers(machine_code, sheet_code, raw_rows, columns)
+        if missing_columns:
+            return ServiceResult(False, error=f"Missing required columns: {', '.join(missing_columns)}")
+
+        seen = set()
+        items = []
+        for source_index, raw_row in enumerate(raw_rows, start=2):
+            if import_instruction_row(raw_row) or import_empty_row(raw_row):
+                continue
+            normalized, warnings = normalize_single_project_import_row(machine_code, sheet_code, raw_row, columns)
+            errors = validate_single_project_import_row(machine_code, sheet_code, normalized, columns)
+            duplicate = False
+            if not errors:
+                key = single_project_duplicate_key(machine_code, sheet_code, normalized)
+                duplicate = key in seen or bool(existing_single_project_duplicate(machine_code, sheet_code, normalized))
+                seen.add(key)
+            status = "error" if errors else "duplicate" if duplicate else "importable"
+            items.append(
+                {
+                    "source_row": source_index,
+                    "row": normalized,
+                    "status": status,
+                    "message": "; ".join(errors or warnings or (["重复记录，确认时跳过"] if duplicate else ["可导入"])),
+                }
+            )
+
+        token = uuid.uuid4().hex
+        importable_rows = [item["row"] for item in items if item["status"] == "importable"]
+        BATCH_IMPORT_PREVIEWS[token] = {
+            "machine_code": machine_code,
+            "sheet_code": sheet_code,
+            "items": items,
+            "importable_rows": importable_rows,
+        }
+        summary = {
+            "total_rows": len(items),
+            "importable_rows": len(importable_rows),
+            "duplicate_rows": len([item for item in items if item["status"] == "duplicate"]),
+            "error_rows": len([item for item in items if item["status"] == "error"]),
+        }
+        return ServiceResult(
+            True,
+            {
+                "token": token,
+                "summary": summary,
+                "rows": import_preview_rows(machine_code, sheet_code, items[:20]),
+                "can_confirm": bool(importable_rows),
+            },
+        )
+    except Exception as exc:
+        return ServiceResult(False, error=str(exc))
+
+
+def confirm_single_project_import(machine_code: str, sheet_code: str, token: str) -> ServiceResult:
+    try:
+        machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    except KeyError:
+        return ServiceResult(False, error="Invalid import target")
+    preview = BATCH_IMPORT_PREVIEWS.get(token)
+    if not preview or preview.get("machine_code") != machine_code or preview.get("sheet_code") != sheet_code:
+        return ServiceResult(False, error="Import preview expired")
+    written = 0
+    skipped_duplicates = 0
+    skipped_errors = len([item for item in preview["items"] if item["status"] == "error"])
+    try:
+        for row in preview["importable_rows"]:
+            if existing_single_project_duplicate(machine_code, sheet_code, row):
+                skipped_duplicates += 1
+                continue
+            create_record(machine_code, sheet_code, row, commit=False)
+            written += 1
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    BATCH_IMPORT_PREVIEWS.pop(token, None)
+    return ServiceResult(
+        True,
+        {
+            "written": written,
+            "skipped_duplicates": skipped_duplicates + len([item for item in preview["items"] if item["status"] == "duplicate"]),
+            "skipped_errors": skipped_errors,
+            "total_rows": len(preview["items"]),
+        },
+    )
+
+
+def import_preview_columns(machine_code: str, sheet_code: str) -> list[dict]:
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    base = [col for col in columns if col.get("key") in {"date", "recipe"}]
+    candidates = [
+        col
+        for col in columns
+        if col.get("key") not in {"date", "record_date", "recipe", "remark"}
+        and col.get("type") != "calculated"
+        and not (col.get("system") and not col.get("unique"))
+    ][:4]
+    remark = [col for col in columns if col.get("key") == "remark"]
+    return (base + candidates + remark)[:7]
+
+
+def import_preview_rows(machine_code: str, sheet_code: str, items: list[dict]) -> list[dict]:
+    display_columns = import_preview_columns(machine_code, sheet_code)
+    rows = []
+    for item in items:
+        row = item["row"]
+        rows.append(
+            {
+                "source_row": item["source_row"],
+                "values": [row.get(col["key"], "") for col in display_columns],
+                "status": item["status"],
+                "status_label": {"importable": "可导入", "duplicate": "重复", "error": "错误"}.get(item["status"], item["status"]),
+                "message": item["message"],
+            }
+        )
+    return rows
+
+
+def missing_import_required_headers(machine_code: str, sheet_code: str, raw_rows: list[dict], columns: list[dict]) -> list[str]:
+    if not raw_rows:
+        return ["Date"]
+    headers = {str(key).strip().lower() for key in raw_rows[0].keys()}
+    aliases = import_header_labels(machine_code, sheet_code, columns)
+    missing = []
+    required_keys = ["date", *[col["key"] for col in columns if import_field_required(col)]]
+    for key in dict.fromkeys(required_keys):
+        labels = {label.lower() for label, mapped in aliases.items() if mapped == key}
+        if not headers.intersection(labels):
+            missing.append(next((col.get("label") for col in columns if col.get("key") == key), "Date" if key == "date" else key))
+    return missing
+
+
+def normalize_single_project_import_row(machine_code: str, sheet_code: str, raw_row: dict, columns: list[dict]) -> tuple[dict, list[str]]:
+    labels = import_header_labels(machine_code, sheet_code, columns)
+    calculated_keys = {col["key"] for col in columns if col.get("type") == "calculated"}
+    normalized = {}
+    warnings = []
+    for key, value in raw_row.items():
+        header = str(key).strip()
+        if not header:
+            continue
+        mapped = labels.get(header.lower())
+        if not mapped:
+            if clean_text(value):
+                warnings.append(f"未知列已忽略: {header}")
+            continue
+        if mapped in calculated_keys:
+            continue
+        if mapped == "recipe" and header.lower() == "recipe / 型号":
+            normalized[mapped] = value
+        else:
+            normalized[mapped] = value
+    return normalized, warnings
+
+
+def validate_single_project_import_row(machine_code: str, sheet_code: str, row: dict, columns: list[dict]) -> list[str]:
+    errors = []
+    try:
+        if not clean_text(row.get("date") or row.get("record_date")):
+            errors.append("Date is required")
+        else:
+            parsed = parse_date(row.get("date") or row.get("record_date"))
+            row["date"] = parsed.isoformat() if parsed else ""
+        for col in columns:
+            key = col["key"]
+            if col.get("type") == "calculated":
+                row.pop(key, None)
+                continue
+            value = row.get(key)
+            if import_field_required(col) and not clean_text(value):
+                errors.append(f"{col.get('label', key)} is required")
+            if clean_text(value) and col.get("type") in {"number", "percentage"}:
+                parse_number(value, key)
+    except ValueError as exc:
+        errors.append(str(exc))
+    return errors
+
+
+def import_header_labels(machine_code: str, sheet_code: str, columns: list[dict]) -> dict[str, str]:
+    labels = {}
+    for col in columns:
+        key = col["key"]
+        labels[str(key).strip().lower()] = key
+        labels[str(col.get("label", key)).strip().lower()] = key
+    labels.update(import_aliases(machine_code, sheet_code))
+    labels.update(
+        {
+            "date": "date",
+            "日期": "date",
+            "record_date": "date",
+            "recipe / 型号": "recipe",
+            "recipe": "recipe",
+            "型号": "recipe",
+            "remark": "remark",
+            "备注": "remark",
+        }
+    )
+    return {str(key).lower(): value for key, value in labels.items()}
+
+
+def import_field_required(col: dict) -> bool:
+    key = col.get("key")
+    if key in {"date", "record_date", "remark"} or col.get("type") == "calculated":
+        return False
+    return bool(col.get("unique") or (col.get("system") and key != "remark"))
+
+
+def import_empty_row(row: dict) -> bool:
+    return not any(clean_text(value) for value in row.values())
+
+
+def import_instruction_row(row: dict) -> bool:
+    values = [clean_text(value) for value in row.values() if clean_text(value)]
+    return bool(values) and values[0].startswith("填写数据后再批量导入")
+
+
+def single_project_duplicate_key(machine_code: str, sheet_code: str, row: dict) -> tuple:
+    parsed_date = parse_date(row.get("date") or row.get("record_date"))
+    recipe = clean_text(row.get("recipe"))
+    if recipe:
+        return (machine_code, sheet_code, parsed_date.isoformat() if parsed_date else "", recipe)
+    return (machine_code, sheet_code, parsed_date.isoformat() if parsed_date else "")
+
+
+def existing_single_project_duplicate(machine_code: str, sheet_code: str, row: dict) -> BaselineRecord | None:
+    parsed_date = parse_date(row.get("date") or row.get("record_date"))
+    query = BaselineRecord.query.filter_by(machine_code=machine_code, sheet_code=sheet_code, record_date=parsed_date)
+    recipe = clean_text(row.get("recipe"))
+    if recipe:
+        query = query.filter_by(recipe=recipe)
+    return query.order_by(BaselineRecord.id.asc()).first()
 
 
 def normalize_import_row(machine_code: str, sheet_code: str, row: dict) -> dict:

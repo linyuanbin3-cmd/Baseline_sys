@@ -49,6 +49,11 @@ def build_machine_baseline_index() -> dict:
                         machine_code=machine_code,
                         sheet_code=sheet_code,
                     ),
+                    "import_url": url_for(
+                        "baseline_v2.baseline_v2_import_page",
+                        machine_code=machine_code,
+                        sheet_code=sheet_code,
+                    ),
                 }
             )
         machine_entry = {

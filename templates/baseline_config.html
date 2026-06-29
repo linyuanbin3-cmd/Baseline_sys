@@ -26,6 +26,101 @@
     </aside>
 
     <main class="bc-workspace">
+      <section class="bc-workspace-view" data-view="templates">
+        <header class="bc-workspace-head">
+          <h2>字段模板</h2>
+          <div>
+            <button class="bc-button bc-button--primary" type="button" disabled>新增字段（待接入）</button>
+            <button class="bc-button" type="button" disabled>保存修改（待接入）</button>
+          </div>
+        </header>
+
+        <div class="bc-template-layout">
+          <aside class="bc-rule-list-panel">
+            <input class="bc-search" type="search" placeholder="搜索模板 / 字段" aria-label="搜索模板 / 字段">
+            <div class="bc-rule-list">
+              {% for template in page_data.field_templates %}
+                <button class="bc-rule-item {% if loop.first %}is-active{% endif %}" type="button">
+                  <span>
+                    <strong>{{ template.name }}</strong>
+                    <em>{{ template.machine_name }} / {{ template.project_name }}</em>
+                  </span>
+                  <i class="bc-tag">{{ template.field_count }} 字段</i>
+                </button>
+              {% endfor %}
+            </div>
+            {% if not page_data.field_templates %}
+              <div class="bc-empty-note">当前尚未读取到字段模板配置。</div>
+            {% endif %}
+          </aside>
+
+          <section class="bc-rule-detail">
+            {% if page_data.selected_template %}
+              <article class="bc-panel">
+                <h3>模板基础信息</h3>
+                <dl class="bc-info-grid">
+                  <div><dt>模板名称</dt><dd>{{ page_data.selected_template.name }}</dd></div>
+                  <div><dt>适用项目</dt><dd>{{ page_data.selected_template.project_name }}</dd></div>
+                  <div><dt>字段数量</dt><dd>{{ page_data.selected_template.field_count }}</dd></div>
+                  <div><dt>状态</dt><dd><span class="bc-tag">{{ page_data.selected_template.status }}</span></dd></div>
+                  <div><dt>最近更新</dt><dd>{{ page_data.selected_template.updated_at }}</dd></div>
+                </dl>
+              </article>
+
+              <article class="bc-panel">
+                <div class="bc-panel-title-row">
+                  <h3>字段列表</h3>
+                  <span>字段结构来自现有 columns config</span>
+                </div>
+                <div class="bc-table-wrap">
+                  <table class="bc-field-table">
+                    <thead>
+                      <tr>
+                        <th>排序</th>
+                        <th>字段编码</th>
+                        <th>字段名称</th>
+                        <th>数据类型</th>
+                        <th>单位</th>
+                        <th>必填</th>
+                        <th>来源</th>
+                        <th>是否导入</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for field in page_data.selected_template.fields %}
+                        <tr>
+                          <td>{{ field.order }}</td>
+                          <td><code>{{ field.key }}</code></td>
+                          <td>{{ field.label }}</td>
+                          <td>{{ field.type }}</td>
+                          <td>{{ field.unit or "-" }}</td>
+                          <td>{{ "是" if field.required else "否" }}</td>
+                          <td>{{ field.source }}</td>
+                          <td>{{ "是" if field.importable else "否" }}</td>
+                          <td><button class="bc-link-button" type="button" disabled>编辑（待接入）</button></td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+
+              <article class="bc-panel bc-import-template-panel">
+                <div>
+                  <h3>导入模板导出</h3>
+                  <p>用户维护字段模板后，可导出空白模板，填写数据后再批量导入。</p>
+                  <p>模板列基于当前字段模板生成：Date、Recipe / 型号、可手填且可导入字段、Remark。自动计算字段不进入填写区。</p>
+                </div>
+                <a class="bc-button bc-button--primary" href="{{ page_data.selected_template.export_url }}">导出空白导入模板</a>
+              </article>
+            {% else %}
+              <div class="bc-placeholder">当前没有可展示的字段模板。</div>
+            {% endif %}
+          </section>
+        </div>
+      </section>
+
       <section class="bc-workspace-view is-active" data-view="calculations">
         <header class="bc-workspace-head">
           <h2>计算规则</h2>
@@ -144,7 +239,7 @@
     buttons.forEach((button) => {
       button.addEventListener("click", () => {
         buttons.forEach((item) => item.classList.toggle("is-active", item === button));
-        const target = button.dataset.category === "trend" ? "trend" : button.dataset.category === "calculations" ? "calculations" : "placeholder";
+        const target = button.dataset.category === "trend" ? "trend" : button.dataset.category === "templates" ? "templates" : button.dataset.category === "calculations" ? "calculations" : "placeholder";
         views.forEach((view) => view.classList.toggle("is-active", view.dataset.view === target));
       });
     });

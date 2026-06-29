@@ -66,6 +66,67 @@ def baseline_v2_trend_page(machine_code: str, sheet_code: str):
     )
 
 
+@baseline_v2_bp.route("/baseline/<machine_code>/<sheet_code>/import")
+def baseline_v2_import_page(machine_code: str, sheet_code: str):
+    if machine_code.strip().lower() == "mla150" and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_import_page", machine_code="mla150", sheet_code="cd"))
+    if machine_code.strip().lower() in {"dwl66-1", "dwl66-2"} and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_import_page", machine_code=machine_code.strip().lower(), sheet_code="cd"))
+    if machine_code.strip().lower() == "duv" and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_import_page", machine_code="duv", sheet_code="focus"))
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+
+    return render_template(
+        "baseline_import.html",
+        page_data=services.build_import_page_data(machine_code, sheet_code),
+    )
+
+
+@baseline_v2_bp.post("/baseline/<machine_code>/<sheet_code>/import/preview")
+def baseline_v2_import_page_preview(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    upload = request.files.get("file")
+    if not upload:
+        return render_template(
+            "baseline_import.html",
+            page_data=services.build_import_page_data(machine_code, sheet_code, error="请选择 XLSX 文件。"),
+        )
+    result = services.prepare_single_project_import(machine_code, sheet_code, upload.filename, upload.read())
+    if not result.ok:
+        return render_template(
+            "baseline_import.html",
+            page_data=services.build_import_page_data(machine_code, sheet_code, error=result.error),
+        )
+    return render_template(
+        "baseline_import.html",
+        page_data=services.build_import_page_data(machine_code, sheet_code, preview=result.data),
+    )
+
+
+@baseline_v2_bp.post("/baseline/<machine_code>/<sheet_code>/import/confirm")
+def baseline_v2_import_page_confirm(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    result = services.confirm_single_project_import(machine_code, sheet_code, request.form.get("token", ""))
+    if not result.ok:
+        return render_template(
+            "baseline_import.html",
+            page_data=services.build_import_page_data(machine_code, sheet_code, error=result.error),
+        )
+    return render_template(
+        "baseline_import.html",
+        page_data=services.build_import_page_data(machine_code, sheet_code, result=result.data),
+    )
+
+
 @baseline_v2_bp.get("/baseline/api/<machine_code>/<sheet_code>/data")
 def baseline_v2_data(machine_code: str, sheet_code: str):
     try:
@@ -150,6 +211,22 @@ def baseline_v2_export(machine_code: str, sheet_code: str):
         },
     )
     filename = f"baseline_{machine_code}_{sheet_code}_{date.today().isoformat()}.xlsx"
+    return send_file(
+        BytesIO(content),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+@baseline_v2_bp.get("/maintain/baseline-config/import-template/<machine_code>/<sheet_code>")
+def baseline_blank_import_template(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    content = services.export_blank_import_template(machine_code, sheet_code)
+    filename = f"baseline_import_template_{machine_code}_{sheet_code}.xlsx"
     return send_file(
         BytesIO(content),
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

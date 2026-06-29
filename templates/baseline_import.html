@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block content %}
+<link href="{{ url_for('static', filename='css/baseline_import.css') }}?v=20260629p6" rel="stylesheet">
+
+<div class="baseline-import-page">
+  <section class="bi-header">
+    <div>
+      <div class="bi-title-row">
+        <h1>Baseline 批量导入</h1>
+        <span>{{ page_data.machine_name }} / {{ page_data.sheet_name }} / {{ page_data.condition_object }}</span>
+      </div>
+      <div class="bi-meta">
+        <span>机台：{{ page_data.machine_code }}</span>
+        <span>项目：{{ page_data.sheet_code }}</span>
+        <span>字段模板：{{ page_data.field_template }}</span>
+        <span>字段 {{ page_data.field_count }}</span>
+      </div>
+    </div>
+    <div class="bi-actions">
+      <a class="bi-button" href="{{ page_data.index_url }}">返回</a>
+      <a class="bi-button" href="{{ page_data.submit_url }}">查看提交</a>
+      <a class="bi-button bi-button--primary" href="{{ page_data.template_url }}">下载空白模板</a>
+    </div>
+  </section>
+
+  <section class="bi-panel">
+    <header class="bi-panel-head">
+      <h2>上传与预览</h2>
+      <span>默认跳过重复记录，不覆盖已有数据。</span>
+    </header>
+    <form class="bi-upload" method="post" action="{{ page_data.preview_url }}" enctype="multipart/form-data">
+      <label>
+        <span>选择文件</span>
+        <input type="file" name="file" accept=".xlsx" required>
+      </label>
+      <button class="bi-button bi-button--primary" type="submit">预览导入</button>
+    </form>
+    <div class="bi-note">
+      仅支持根据当前字段模板导出的 XLSX。预览不会写入数据；确认后只导入可导入且非重复的记录。
+    </div>
+    {% if page_data.error %}
+      <div class="bi-alert bi-alert--error">{{ page_data.error }}</div>
+    {% endif %}
+  </section>
+
+  {% if page_data.preview %}
+    <section class="bi-panel">
+      <header class="bi-panel-head">
+        <h2>导入预览</h2>
+        <span>前 20 行</span>
+      </header>
+      <div class="bi-summary">
+        <div><span>总行数</span><strong>{{ page_data.preview.summary.total_rows }}</strong></div>
+        <div><span>可导入</span><strong>{{ page_data.preview.summary.importable_rows }}</strong></div>
+        <div><span>重复</span><strong>{{ page_data.preview.summary.duplicate_rows }}</strong></div>
+        <div><span>错误</span><strong>{{ page_data.preview.summary.error_rows }}</strong></div>
+      </div>
+      <div class="bi-table-wrap">
+        <table class="bi-table">
+          <thead>
+            <tr>
+              <th>源行</th>
+              {% for col in page_data.display_columns %}
+                <th>{{ col.label }}</th>
+              {% endfor %}
+              <th>状态</th>
+              <th>错误说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in page_data.preview.rows %}
+              <tr>
+                <td>{{ row.source_row }}</td>
+                {% for value in row.values %}
+                  <td>{{ value }}</td>
+                {% endfor %}
+                <td><span class="bi-tag bi-tag--{{ row.status }}">{{ row.status_label }}</span></td>
+                <td>{{ row.message }}</td>
+              </tr>
+            {% endfor %}
+            {% if not page_data.preview.rows %}
+              <tr><td colspan="{{ page_data.display_columns|length + 3 }}">没有可预览的数据行。</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+      <form class="bi-confirm" method="post" action="{{ page_data.confirm_url }}">
+        <input type="hidden" name="token" value="{{ page_data.preview.token }}">
+        <button class="bi-button bi-button--primary" type="submit" {% if not page_data.preview.can_confirm %}disabled{% endif %}>确认导入</button>
+      </form>
+    </section>
+  {% endif %}
+
+  {% if page_data.result %}
+    <section class="bi-panel">
+      <header class="bi-panel-head">
+        <h2>导入结果</h2>
+        <span>已完成</span>
+      </header>
+      <div class="bi-summary">
+        <div><span>总行数</span><strong>{{ page_data.result.total_rows }}</strong></div>
+        <div><span>已写入</span><strong>{{ page_data.result.written }}</strong></div>
+        <div><span>跳过重复</span><strong>{{ page_data.result.skipped_duplicates }}</strong></div>
+        <div><span>跳过错误</span><strong>{{ page_data.result.skipped_errors }}</strong></div>
+      </div>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

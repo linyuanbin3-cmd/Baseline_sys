@@ -157,7 +157,8 @@
   font-weight: 750;
 }
 
-.bc-rule-layout {
+.bc-rule-layout,
+.bc-template-layout {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
   min-height: calc(100vh - 236px);
@@ -266,6 +267,23 @@
 
 .bc-panel h3 {
   margin-bottom: 10px;
+}
+
+.bc-panel-title-row {
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bc-panel-title-row h3 {
+  margin-bottom: 0;
+}
+
+.bc-panel-title-row span {
+  color: #6b7280;
+  font-size: 12px;
 }
 
 .bc-info-grid {
@@ -392,6 +410,75 @@
   line-height: 1.8;
 }
 
+.bc-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 5px;
+}
+
+.bc-field-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.bc-field-table th,
+.bc-field-table td {
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid #edf0f5;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.bc-field-table th {
+  background: #f8fafc;
+  color: #4b5563;
+  font-weight: 750;
+}
+
+.bc-field-table td {
+  color: #111827;
+}
+
+.bc-field-table code {
+  padding: 1px 5px;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  background: #f8fafc;
+  color: #374151;
+  font-family: Consolas, "Courier New", monospace;
+}
+
+.bc-link-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: not-allowed;
+}
+
+.bc-import-template-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.bc-import-template-panel h3 {
+  margin-bottom: 6px;
+}
+
+.bc-import-template-panel p {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .bc-placeholder,
 .bc-placeholder-grid {
   margin: 12px;
@@ -437,7 +524,8 @@
 
 @media (max-width: 1100px) {
   .baseline-config-layout,
-  .bc-rule-layout {
+  .bc-rule-layout,
+  .bc-template-layout {
     grid-template-columns: 1fr;
   }
 
@@ -451,5 +539,10 @@
   .bc-test-grid,
   .bc-info-grid {
     grid-template-columns: 1fr;
+  }
+
+  .bc-import-template-panel {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
