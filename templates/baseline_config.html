@@ -233,6 +233,72 @@
           <div class="bc-import-note"><p>当前配置将影响趋势查看页的图表字段、规格线、异常点、备注筛选和明细表显示。</p><span id="bcTrendSaveStatus" class="bc-save-status"></span><button class="bc-button" type="button" disabled>预览趋势</button></div>
         </section>
       </section>
+      {% set judgment = page_data.selected_judgment_config %}
+      {% set judgment_config = judgment.config if judgment else {} %}
+      {% set judgment_rule = (judgment_config.rules[0] if judgment_config.rules else {}) %}
+      <section class="bc-workspace-view" data-view="judgment">
+        <aside class="bc-template-list-panel">
+          <div class="bc-template-list-head"><h2>判定规则</h2><input class="bc-search" type="search" placeholder="搜索规则 / 机台 / 项目 / 字段" aria-label="搜索规则 / 机台 / 项目 / 字段"></div>
+          <div class="bc-template-list">
+            {% if judgment %}
+              <button class="bc-template-item is-active" type="button" disabled><span><strong>{{ judgment.name }}</strong><em>{{ judgment.scope }}</em></span><i>{{ judgment.rule_count }} 规则</i></button>
+            {% endif %}
+          </div>
+          <div class="bc-template-pagination"><span>当前仅编辑默认选中项目</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
+        </aside>
+        <section class="bc-calc-detail">
+          <header class="bc-detail-context"><div><h2>{{ judgment.name if judgment else '判定规则' }}</h2><p>适用项目：{{ judgment.scope if judgment else '-' }}｜状态计算接入后生效</p></div><div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增规则</button><button class="bc-button bc-button--primary" id="bcSaveJudgmentButton" type="button">保存规则</button></div></header>
+          <section class="bc-calc-scroll">
+            <section class="bc-calc-section">
+              <div class="bc-panel-title-row"><h3>规则基础信息</h3><span id="bcJudgmentSaveStatus">保存到 judgment_rules config</span></div>
+              <div class="bc-info-grid">
+                <div><span>规则 ID</span><input class="bc-calc-input" name="judgment_id" value="{{ judgment_rule.id|default('baseline_rule') }}"></div>
+                <div><span>规则名称</span><input class="bc-calc-input" name="judgment_name" value="{{ judgment_rule.name|default('Baseline 阈值规则') }}"></div>
+                <div><span>字段</span><select class="bc-calc-input" name="judgment_field">{% for field in judgment.fields %}<option value="{{ field.key }}" {% if field.key == judgment_rule.field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></div>
+                <div><span>操作符</span><select class="bc-calc-input" name="judgment_operator">{% for op in ['<','<=','>','>=','==','!=','between','outside'] %}<option value="{{ op }}" {% if op == judgment_rule.operator %}selected{% endif %}>{{ op }}</option>{% endfor %}</select></div>
+                <div><span>单值阈值</span><input class="bc-calc-input" name="judgment_value" value="{{ judgment_rule.value if judgment_rule.value is not none else '' }}"></div>
+                <div><span>下限</span><input class="bc-calc-input" name="judgment_lower" value="{{ judgment_rule.lower if judgment_rule.lower is not none else '' }}"></div>
+                <div><span>上限</span><input class="bc-calc-input" name="judgment_upper" value="{{ judgment_rule.upper if judgment_rule.upper is not none else '' }}"></div>
+                <div><span>级别</span><select class="bc-calc-input" name="judgment_level">{% for level in ['normal','pending','warning','abnormal','unconfigured'] %}<option value="{{ level }}" {% if level == judgment_rule.level %}selected{% endif %}>{{ level }}</option>{% endfor %}</select></div>
+                <div><span>默认状态</span><select class="bc-calc-input" name="judgment_default_status">{% for level in ['normal','pending','warning','abnormal','unconfigured'] %}<option value="{{ level }}" {% if level == judgment_config.default_status %}selected{% endif %}>{{ level }}</option>{% endfor %}</select></div>
+                <div><span>启用</span><label class="bc-inline-check"><input type="checkbox" name="judgment_enabled" {% if judgment_rule.enabled %}checked{% endif %}> enabled</label></div>
+              </div>
+            </section>
+            <section class="bc-calc-section"><div class="bc-panel-title-row"><h3>提示信息</h3><span>当前阶段只保存配置，不参与状态计算</span></div><textarea class="bc-formula-editor bc-formula-editor--short" name="judgment_message">{{ judgment_rule.message|default('') }}</textarea></section>
+          </section>
+        </section>
+      </section>
+
+      {% set cycle = page_data.selected_cycle_config %}
+      {% set cycle_config = cycle.config if cycle else {} %}
+      {% set cycle_data = cycle_config.cycle if cycle_config else {} %}
+      <section class="bc-workspace-view" data-view="cycle">
+        <aside class="bc-template-list-panel">
+          <div class="bc-template-list-head"><h2>记录周期</h2><input class="bc-search" type="search" placeholder="搜索机台 / 项目 / 周期" aria-label="搜索机台 / 项目 / 周期"></div>
+          <div class="bc-template-list">
+            {% if cycle %}
+              <button class="bc-template-item is-active" type="button" disabled><span><strong>{{ cycle.name }}</strong><em>{{ cycle.scope }}</em></span><i>{{ cycle_data.type|default('daily') }}</i></button>
+            {% endif %}
+          </div>
+          <div class="bc-template-pagination"><span>当前仅编辑默认选中项目</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
+        </aside>
+        <section class="bc-calc-detail">
+          <header class="bc-detail-context"><div><h2>{{ cycle.name if cycle else '记录周期' }}</h2><p>适用项目：{{ cycle.scope if cycle else '-' }}｜仅保存配置，不计算待更新</p></div><div class="bc-detail-actions"><button class="bc-button bc-button--primary" id="bcSaveCycleButton" type="button">保存周期</button></div></header>
+          <section class="bc-calc-scroll">
+            <section class="bc-calc-section">
+              <div class="bc-panel-title-row"><h3>周期配置</h3><span id="bcCycleSaveStatus">保存到 recording_cycle config</span></div>
+              <div class="bc-info-grid">
+                <div><span>启用</span><label class="bc-inline-check"><input type="checkbox" name="cycle_enabled" {% if cycle_config.enabled %}checked{% endif %}> enabled</label></div>
+                <div><span>周期类型</span><select class="bc-calc-input" name="cycle_type">{% for type in ['daily','weekly','monthly','hours','manual'] %}<option value="{{ type }}" {% if type == cycle_data.type %}selected{% endif %}>{{ type }}</option>{% endfor %}</select></div>
+                <div><span>间隔</span><input class="bc-calc-input" name="cycle_interval" value="{{ cycle_data.interval|default(1) }}"></div>
+                <div><span>宽限天数</span><input class="bc-calc-input" name="cycle_grace_days" value="{{ cycle_data.grace_days|default(0) }}"></div>
+                <div><span>时区</span><input class="bc-calc-input" name="cycle_timezone" value="{{ cycle_data.timezone|default('Asia/Shanghai') }}"></div>
+                <div><span>逾期状态</span><select class="bc-calc-input" name="cycle_status_when_overdue">{% for level in ['normal','pending','warning','abnormal','unconfigured'] %}<option value="{{ level }}" {% if level == cycle_config.status_when_overdue %}selected{% endif %}>{{ level }}</option>{% endfor %}</select></div>
+              </div>
+            </section>
+          </section>
+        </section>
+      </section>
       <section class="bc-workspace-view" data-view="placeholder">
         <div class="bc-compact-state" data-placeholder-view>
           <header><div><h2 id="bcPlaceholderTitle">配置预览</h2><p id="bcPlaceholderDesc">该分类当前作为低频配置入口，后续接入保存、校验和批量维护流程。</p></div><button class="bc-button bc-button--weak" type="button" disabled>维护</button></header>
@@ -252,7 +318,11 @@
     calculationRule: {{ page_data.selected_rule | tojson }},
     saveCalculationsUrl: {{ (page_data.selected_rule.save_url or "") | tojson }},
     trendDisplay: {{ (page_data.selected_trend_config.config if page_data.selected_trend_config else {}) | tojson }},
-    saveTrendDisplayUrl: {{ (page_data.selected_trend_config.save_url if page_data.selected_trend_config else "") | tojson }}
+    saveTrendDisplayUrl: {{ (page_data.selected_trend_config.save_url if page_data.selected_trend_config else "") | tojson }},
+    judgmentRules: {{ (page_data.selected_judgment_config.config if page_data.selected_judgment_config else {}) | tojson }},
+    saveJudgmentRulesUrl: {{ (page_data.selected_judgment_config.save_url if page_data.selected_judgment_config else "") | tojson }},
+    recordingCycle: {{ (page_data.selected_cycle_config.config if page_data.selected_cycle_config else {}) | tojson }},
+    saveRecordingCycleUrl: {{ (page_data.selected_cycle_config.save_url if page_data.selected_cycle_config else "") | tojson }}
   };
 </script>
 {% endblock %}
@@ -276,7 +346,7 @@
       button.addEventListener("click", () => {
         buttons.forEach((item) => item.classList.toggle("is-active", item === button));
         const key = button.dataset.category;
-        const target = key === "trend" ? "trend" : key === "templates" ? "templates" : key === "calculations" ? "calculations" : "placeholder";
+        const target = key === "trend" ? "trend" : key === "templates" ? "templates" : key === "calculations" ? "calculations" : key === "judgment" ? "judgment" : key === "cycle" ? "cycle" : "placeholder";
         if (target === "placeholder" && title && desc) {
           title.textContent = button.dataset.label || "配置预览";
           desc.textContent = descriptions[key] || "该分类当前作为低频配置入口，后续接入保存、校验和批量维护流程。";
@@ -291,6 +361,10 @@
     const calcStatusNode = document.getElementById("bcCalculationSaveStatus");
     const saveTrendButton = document.getElementById("bcSaveTrendButton");
     const trendStatusNode = document.getElementById("bcTrendSaveStatus");
+    const saveJudgmentButton = document.getElementById("bcSaveJudgmentButton");
+    const judgmentStatusNode = document.getElementById("bcJudgmentSaveStatus");
+    const saveCycleButton = document.getElementById("bcSaveCycleButton");
+    const cycleStatusNode = document.getElementById("bcCycleSaveStatus");
     const config = window.BASELINE_CONFIG_DATA || {};
     const allowedTypes = new Set(["date", "text", "number", "percentage", "select", "calculated"]);
     const allowedSources = new Set(["manual", "system", "calculated"]);
@@ -315,6 +389,18 @@
       if (!trendStatusNode) return;
       trendStatusNode.textContent = message;
       trendStatusNode.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function setJudgmentStatus(message, isError) {
+      if (!judgmentStatusNode) return;
+      judgmentStatusNode.textContent = message;
+      judgmentStatusNode.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function setCycleStatus(message, isError) {
+      if (!cycleStatusNode) return;
+      cycleStatusNode.textContent = message;
+      cycleStatusNode.classList.toggle("is-error", Boolean(isError));
     }
 
     function collectColumns() {
@@ -450,6 +536,78 @@
         setTrendStatus(error.message || "保存失败", true);
       } finally {
         saveTrendButton.disabled = false;
+      }
+    });
+
+    saveJudgmentButton?.addEventListener("click", async () => {
+      if (!config.saveJudgmentRulesUrl) return;
+      saveJudgmentButton.disabled = true;
+      setJudgmentStatus("正在保存判定规则...", false);
+      try {
+        const rule = {
+          id: document.querySelector('[name="judgment_id"]')?.value.trim() || "",
+          name: document.querySelector('[name="judgment_name"]')?.value.trim() || "",
+          field: document.querySelector('[name="judgment_field"]')?.value || "",
+          operator: document.querySelector('[name="judgment_operator"]')?.value || "",
+          value: document.querySelector('[name="judgment_value"]')?.value.trim() || "",
+          lower: document.querySelector('[name="judgment_lower"]')?.value.trim() || "",
+          upper: document.querySelector('[name="judgment_upper"]')?.value.trim() || "",
+          level: document.querySelector('[name="judgment_level"]')?.value || "warning",
+          message: document.querySelector('[name="judgment_message"]')?.value.trim() || "",
+          enabled: Boolean(document.querySelector('[name="judgment_enabled"]')?.checked)
+        };
+        const payload = {
+          rules: [rule],
+          default_status: document.querySelector('[name="judgment_default_status"]')?.value || "normal"
+        };
+        const response = await fetch(config.saveJudgmentRulesUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) {
+          throw new Error(result.error || "保存失败");
+        }
+        config.judgmentRules = result.config || payload;
+        setJudgmentStatus("判定规则已保存。状态计算接入后生效。", false);
+      } catch (error) {
+        setJudgmentStatus(error.message || "保存失败", true);
+      } finally {
+        saveJudgmentButton.disabled = false;
+      }
+    });
+
+    saveCycleButton?.addEventListener("click", async () => {
+      if (!config.saveRecordingCycleUrl) return;
+      saveCycleButton.disabled = true;
+      setCycleStatus("正在保存记录周期...", false);
+      try {
+        const payload = {
+          enabled: Boolean(document.querySelector('[name="cycle_enabled"]')?.checked),
+          cycle: {
+            type: document.querySelector('[name="cycle_type"]')?.value || "daily",
+            interval: document.querySelector('[name="cycle_interval"]')?.value.trim() || "1",
+            grace_days: document.querySelector('[name="cycle_grace_days"]')?.value.trim() || "0",
+            timezone: document.querySelector('[name="cycle_timezone"]')?.value.trim() || "Asia/Shanghai"
+          },
+          status_when_overdue: document.querySelector('[name="cycle_status_when_overdue"]')?.value || "pending"
+        };
+        const response = await fetch(config.saveRecordingCycleUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) {
+          throw new Error(result.error || "保存失败");
+        }
+        config.recordingCycle = result.config || payload;
+        setCycleStatus("记录周期已保存。待更新计算接入后生效。", false);
+      } catch (error) {
+        setCycleStatus(error.message || "保存失败", true);
+      } finally {
+        saveCycleButton.disabled = false;
       }
     });
   })();

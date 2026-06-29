@@ -270,7 +270,7 @@ def baseline_v2_get_config(machine_code: str, sheet_code: str, config_type: str)
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
-    if config_type not in {"columns", "charts", "tabs", "calculations", "trend_display"}:
+    if config_type not in {"columns", "charts", "tabs", "calculations", "trend_display", "judgment_rules", "recording_cycle"}:
         abort(404)
     return jsonify({"ok": True, "config": services.get_page_config(machine_code, sheet_code, config_type)})
 
@@ -315,6 +315,48 @@ def baseline_v2_save_trend_display(machine_code: str, sheet_code: str):
         return jsonify({"ok": False, "error": validation.error}), 400
     config = services.save_page_config(machine_code, sheet_code, "trend_display", validation.data)
     return jsonify({"ok": True, "config": config})
+
+
+@baseline_v2_bp.get("/baseline/api/<machine_code>/<sheet_code>/config/judgment-rules")
+def baseline_v2_get_judgment_rules(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    return jsonify({"ok": True, "config": services.get_judgment_rules_config(machine_code, sheet_code)})
+
+
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/judgment-rules")
+def baseline_v2_save_judgment_rules(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    result = services.save_judgment_rules_config(machine_code, sheet_code, request.get_json(silent=True) or {})
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
+
+
+@baseline_v2_bp.get("/baseline/api/<machine_code>/<sheet_code>/config/recording-cycle")
+def baseline_v2_get_recording_cycle(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    return jsonify({"ok": True, "config": services.get_recording_cycle_config(machine_code, sheet_code)})
+
+
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/recording-cycle")
+def baseline_v2_save_recording_cycle(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    result = services.save_recording_cycle_config(machine_code, sheet_code, request.get_json(silent=True) or {})
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
 
 
 @baseline_v2_bp.delete("/baseline/api/<machine_code>/<sheet_code>/config/columns/<field_key>")

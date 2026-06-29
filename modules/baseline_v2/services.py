@@ -496,6 +496,30 @@ def save_page_config(machine_code: str, sheet_code: str, config_type: str, confi
     return config
 
 
+def get_judgment_rules_config(machine_code: str, sheet_code: str) -> dict:
+    return get_page_config(machine_code, sheet_code, "judgment_rules")
+
+
+def save_judgment_rules_config(machine_code: str, sheet_code: str, payload: dict) -> ServiceResult:
+    validation = validate_judgment_rules_config(machine_code, sheet_code, payload)
+    if not validation.ok:
+        return validation
+    config = save_page_config(machine_code, sheet_code, "judgment_rules", validation.data)
+    return ServiceResult(True, {"config": config})
+
+
+def get_recording_cycle_config(machine_code: str, sheet_code: str) -> dict:
+    return get_page_config(machine_code, sheet_code, "recording_cycle")
+
+
+def save_recording_cycle_config(machine_code: str, sheet_code: str, payload: dict) -> ServiceResult:
+    validation = validate_recording_cycle_config(machine_code, sheet_code, payload)
+    if not validation.ok:
+        return validation
+    config = save_page_config(machine_code, sheet_code, "recording_cycle", validation.data)
+    return ServiceResult(True, {"config": config})
+
+
 def prune_chart_config_for_columns(machine_code: str, sheet_code: str, columns_config: dict) -> None:
     column_keys = {col["key"] for col in all_columns(machine_code, sheet_code, columns_config)}
     numeric_keys = numeric_column_keys(all_columns(machine_code, sheet_code, columns_config))
@@ -533,7 +557,47 @@ def default_config(machine_code: str, sheet_code: str, config_type: str) -> dict
         return {"rules": default_calculation_rules(machine_code, sheet_code)}
     if config_type == "trend_display":
         return default_trend_display_config(machine_code, sheet_code)
+    if config_type == "judgment_rules":
+        return default_judgment_rules_config(machine_code, sheet_code)
+    if config_type == "recording_cycle":
+        return default_recording_cycle_config(machine_code, sheet_code)
     return {}
+
+
+def default_judgment_rules_config(machine_code: str, sheet_code: str) -> dict:
+    columns = all_columns(machine_code, sheet_code, {"columns": base_columns(machine_code, sheet_code)})
+    numeric_columns = [col for col in columns if col.get("type") in {"number", "percentage", "calculated"}]
+    field = "uni" if any(col["key"] == "uni" for col in numeric_columns) else numeric_columns[0]["key"] if numeric_columns else ""
+    return {
+        "rules": [
+            {
+                "id": f"{machine_code}_{sheet_code}_{field}_limit".replace("-", "_") if field else "baseline_rule",
+                "name": "Baseline 阈值规则",
+                "field": field,
+                "operator": "<=",
+                "value": 1.0,
+                "lower": None,
+                "upper": None,
+                "level": "warning",
+                "message": "字段值超出关注范围",
+                "enabled": False,
+            }
+        ] if field else [],
+        "default_status": "normal",
+    }
+
+
+def default_recording_cycle_config(machine_code: str, sheet_code: str) -> dict:
+    return {
+        "cycle": {
+            "type": "daily",
+            "interval": 1,
+            "grace_days": 0,
+            "timezone": "Asia/Shanghai",
+        },
+        "status_when_overdue": "pending",
+        "enabled": False,
+    }
 
 
 def default_trend_display_config(machine_code: str, sheet_code: str) -> dict:
@@ -1190,6 +1254,8 @@ def build_baseline_config_workspace_data() -> dict:
     field_templates = []
     calculation_rules = []
     trend_configs = []
+    judgment_configs = []
+    cycle_configs = []
     formula_fields = ["C", "TC", "T", "BC", "B", "LC", "L", "RC", "R"]
     example_formula = "ROUND((MAX(C,TC,T,BC,B,LC,L,RC,R)-MIN(C,TC,T,BC,B,LC,L,RC,R))/AVERAGE(C,TC,T,BC,B,LC,L,RC,R)*100,2)"
 
@@ -1210,6 +1276,14 @@ def build_baseline_config_workspace_data() -> dict:
             trend_validation = validate_trend_display_config(machine_code, sheet_code, trend_display_config)
             trend_display_config = trend_validation.data if trend_validation.ok else default_trend_display_config(machine_code, sheet_code)
             calculations_config = get_page_config(machine_code, sheet_code, "calculations")
+            judgment_config = validate_judgment_rules_config(
+                machine_code, sheet_code, get_page_config(machine_code, sheet_code, "judgment_rules")
+            )
+            judgment_config = judgment_config.data if judgment_config.ok else default_judgment_rules_config(machine_code, sheet_code)
+            cycle_config = validate_recording_cycle_config(
+                machine_code, sheet_code, get_page_config(machine_code, sheet_code, "recording_cycle")
+            )
+            cycle_config = cycle_config.data if cycle_config.ok else default_recording_cycle_config(machine_code, sheet_code)
             calculated_columns = [col for col in columns if col.get("type") == "calculated"]
             config_rules = calculation_rule_items(machine_code, sheet_code, calculations_config, columns, sheet.get("label", sheet_code))
             projects.append(
@@ -1263,6 +1337,31 @@ def build_baseline_config_workspace_data() -> dict:
                 }
             )
             calculation_rules.extend(config_rules)
+            judgment_configs.append(
+                {
+                    "name": f"{sheet.get('label', sheet_code)} 判定规则",
+                    "scope": f"{module.get('module_label', machine_code)} / {sheet.get('label', sheet_code)}",
+                    "machine_code": machine_code,
+                    "sheet_code": sheet_code,
+                    "rule_count": len(judgment_config.get("rules") or []),
+                    "config": judgment_config,
+                    "fields": [
+                        {"key": col["key"], "label": col.get("label") or col["key"]}
+                        for col in columns
+                    ],
+                    "save_url": f"/baseline/api/{machine_code}/{sheet_code}/config/judgment-rules",
+                }
+            )
+            cycle_configs.append(
+                {
+                    "name": f"{sheet.get('label', sheet_code)} 记录周期",
+                    "scope": f"{module.get('module_label', machine_code)} / {sheet.get('label', sheet_code)}",
+                    "machine_code": machine_code,
+                    "sheet_code": sheet_code,
+                    "config": cycle_config,
+                    "save_url": f"/baseline/api/{machine_code}/{sheet_code}/config/recording-cycle",
+                }
+            )
 
     if not calculation_rules:
         calculation_rules = [
@@ -1289,13 +1388,29 @@ def build_baseline_config_workspace_data() -> dict:
         ),
         trend_configs[0] if trend_configs else None,
     )
+    selected_judgment_config = next(
+        (
+            item
+            for item in judgment_configs
+            if item.get("machine_code") == "dwl66-1" and item.get("sheet_code") == "cd"
+        ),
+        judgment_configs[0] if judgment_configs else None,
+    )
+    selected_cycle_config = next(
+        (
+            item
+            for item in cycle_configs
+            if item.get("machine_code") == "dwl66-1" and item.get("sheet_code") == "cd"
+        ),
+        cycle_configs[0] if cycle_configs else None,
+    )
     categories = [
         {"key": "machines", "label": "机台配置", "count": len(machines)},
         {"key": "projects", "label": "Baseline 项目", "count": len(projects)},
         {"key": "templates", "label": "字段模板", "count": len(field_templates)},
         {"key": "calculations", "label": "计算规则", "count": len(calculation_rules), "active": True},
-        {"key": "judgment", "label": "判定规则", "count": 0},
-        {"key": "cycle", "label": "记录周期", "count": 0},
+        {"key": "judgment", "label": "判定规则", "count": sum(item.get("rule_count", 0) for item in judgment_configs)},
+        {"key": "cycle", "label": "记录周期", "count": len(cycle_configs)},
         {"key": "trend", "label": "趋势展示配置", "count": len(trend_configs)},
     ]
 
@@ -1309,6 +1424,8 @@ def build_baseline_config_workspace_data() -> dict:
         "field_templates": field_templates,
         "selected_template": selected_template,
         "selected_trend_config": selected_trend_config,
+        "selected_judgment_config": selected_judgment_config,
+        "selected_cycle_config": selected_cycle_config,
         "available_fields": selected_rule.get("fields") or formula_fields,
         "formula_functions": ["MAX", "MIN", "AVERAGE", "ROUND", "ABS", "SUM", "COUNT"],
         "test_inputs": [
@@ -2902,6 +3019,116 @@ def validate_trend_display_config(machine_code: str, sheet_code: str, config: di
             "show_abnormal_points": bool(config.get("show_abnormal_points", True)),
             "show_remark_filter": bool(config.get("show_remark_filter", True)),
             "history_table_columns": history_columns,
+        },
+    )
+
+
+ALLOWED_BASELINE_STATUSES = {"normal", "pending", "warning", "abnormal", "unconfigured"}
+ALLOWED_JUDGMENT_OPERATORS = {"<", "<=", ">", ">=", "==", "!=", "between", "outside"}
+
+
+def validate_judgment_rules_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
+    rules = config.get("rules")
+    if not isinstance(rules, list):
+        return ServiceResult(False, error="Judgment config must include rules")
+    default_status = clean_text(config.get("default_status") or "normal")
+    if default_status not in ALLOWED_BASELINE_STATUSES:
+        return ServiceResult(False, error="Default status is invalid")
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    field_keys = {col["key"] for col in columns}
+    seen_ids = set()
+    cleaned = []
+    for rule in rules:
+        rule_id = clean_text(rule.get("id"))
+        name = clean_text(rule.get("name"))
+        field = clean_text(rule.get("field"))
+        operator = clean_text(rule.get("operator"))
+        level = clean_text(rule.get("level") or "warning")
+        message = clean_text(rule.get("message"))
+        enabled = bool(rule.get("enabled", True))
+        if not rule_id:
+            return ServiceResult(False, error="Judgment rule id is required")
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_-]*$", rule_id):
+            return ServiceResult(False, error="Judgment rule id is invalid")
+        if rule_id in seen_ids:
+            return ServiceResult(False, error="Judgment rule id must be unique")
+        seen_ids.add(rule_id)
+        if not name:
+            return ServiceResult(False, error="Judgment rule name is required")
+        if not field:
+            return ServiceResult(False, error="Judgment rule field is required")
+        if field not in field_keys:
+            return ServiceResult(False, error=f"Unknown judgment field: {field}")
+        if operator not in ALLOWED_JUDGMENT_OPERATORS:
+            return ServiceResult(False, error="Judgment operator is invalid")
+        if level not in ALLOWED_BASELINE_STATUSES:
+            return ServiceResult(False, error="Judgment level is invalid")
+        value = rule.get("value")
+        lower = rule.get("lower")
+        upper = rule.get("upper")
+        if operator in {"<", "<=", ">", ">=", "==", "!="}:
+            if clean_text(value) == "":
+                return ServiceResult(False, error="Judgment rule value is required")
+            value = parse_number(value, "value")
+            lower = None
+            upper = None
+        else:
+            if clean_text(lower) == "" or clean_text(upper) == "":
+                return ServiceResult(False, error="Judgment rule lower and upper are required")
+            lower = parse_number(lower, "lower")
+            upper = parse_number(upper, "upper")
+            if lower > upper:
+                return ServiceResult(False, error="Judgment rule lower cannot exceed upper")
+            value = None
+        cleaned.append(
+            {
+                "id": rule_id,
+                "name": name,
+                "field": field,
+                "operator": operator,
+                "value": value,
+                "lower": lower,
+                "upper": upper,
+                "level": level,
+                "message": message,
+                "enabled": enabled,
+            }
+        )
+    return ServiceResult(True, {"rules": cleaned, "default_status": default_status})
+
+
+def validate_recording_cycle_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
+    cycle = config.get("cycle") or {}
+    if not isinstance(cycle, dict):
+        return ServiceResult(False, error="Recording cycle config must include cycle")
+    allowed_types = {"daily", "weekly", "monthly", "hours", "manual"}
+    cycle_type = clean_text(cycle.get("type") or "daily")
+    if cycle_type not in allowed_types:
+        return ServiceResult(False, error="Recording cycle type is invalid")
+    try:
+        interval = float(cycle.get("interval", 1))
+        grace_days = float(cycle.get("grace_days", 0))
+    except (TypeError, ValueError):
+        return ServiceResult(False, error="Recording cycle interval and grace days must be numeric")
+    if interval <= 0:
+        return ServiceResult(False, error="Recording cycle interval must be positive")
+    if grace_days < 0:
+        return ServiceResult(False, error="Recording cycle grace days cannot be negative")
+    timezone = clean_text(cycle.get("timezone") or "Asia/Shanghai")
+    status_when_overdue = clean_text(config.get("status_when_overdue") or "pending")
+    if status_when_overdue not in ALLOWED_BASELINE_STATUSES:
+        return ServiceResult(False, error="Recording cycle overdue status is invalid")
+    return ServiceResult(
+        True,
+        {
+            "cycle": {
+                "type": cycle_type,
+                "interval": interval,
+                "grace_days": grace_days,
+                "timezone": timezone,
+            },
+            "status_when_overdue": status_when_overdue,
+            "enabled": bool(config.get("enabled", True)),
         },
     )
 
