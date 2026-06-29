@@ -1,105 +1,492 @@
 {% extends "base.html" %}
 {% block content %}
 
-{% set baseline_cards = [
-  {
-    "code": "ML",
-    "title": "MLA150 Baseline",
-    "href": "/baseline/mla150/cd",
-    "links": [
-      {"label": "CD", "href": "/baseline/mla150/cd"},
-      {"label": "Intensity", "href": "/baseline/mla150/intensity"},
-      {"label": "Overlay", "href": "/baseline/mla150/overlay"},
-      {"label": "Focus", "href": "/baseline/mla150/focus"}
-    ]
-  },
-  {
-    "code": "D1",
-    "title": "DWL66-1 Baseline",
-    "href": "/baseline/dwl66-1/cd",
-    "links": [
-      {"label": "CD", "href": "/baseline/dwl66-1/cd"},
-      {"label": "Intensity", "href": "/baseline/dwl66-1/intensity"},
-      {"label": "Overlay Points", "href": "/baseline/dwl66-1/overlay-points"},
-      {"label": "Overlay Range", "href": "/baseline/dwl66-1/overlay-range"},
-      {"label": "Focus", "href": "/baseline/dwl66-1/focus"}
-    ]
-  },
-  {
-    "code": "D2",
-    "title": "DWL66-2 Baseline",
-    "href": "/baseline/dwl66-2/cd",
-    "links": [
-      {"label": "CD", "href": "/baseline/dwl66-2/cd"},
-      {"label": "Intensity", "href": "/baseline/dwl66-2/intensity"},
-      {"label": "Overlay Points", "href": "/baseline/dwl66-2/overlay-points"},
-      {"label": "Overlay Range", "href": "/baseline/dwl66-2/overlay-range"},
-      {"label": "Focus", "href": "/baseline/dwl66-2/focus"}
-    ]
-  },
-  {
-    "code": "DU",
-    "title": "DUV Baseline",
-    "href": "/baseline/duv/focus",
-    "links": [
-      {"label": "Focus", "href": "/baseline/duv/focus"},
-      {"label": "Intensity", "href": "/baseline/duv/intensity"},
-      {"label": "Intensity Uni", "href": "/baseline/duv/intensity-uni"}
-    ]
-  },
-  {
-    "code": "PS",
-    "title": "Particle Size Baseline",
-    "href": "/baseline/particle-size/default"
-  },
-  {
-    "code": "M8",
-    "title": "MA8 Baseline",
-    "href": "/baseline/ma8/default"
-  },
-  {
-    "code": "LA",
-    "title": "LA200 Baseline",
-    "href": "/baseline/la200/default"
-  },
-  {
-    "code": "OI",
-    "title": "Offline & Inline Baseline",
-    "href": "/baseline/offline-inline/az6112"
-  },
-  {
-    "code": "EL",
-    "title": "椭偏仪 Baseline",
-    "href": "/baseline/ellipsometer/default"
+<style>
+  .app-main__inner {
+    width: min(100% - 36px, 1520px);
+    max-width: none;
+    padding: 0;
   }
-] %}
 
-<div class="machine-baseline-dashboard">
-  <section class="machine-baseline-header">
+  .machine-index-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: calc(100vh - 112px);
+  }
+
+  .machine-index-header,
+  .machine-index-layout,
+  .machine-index-sidebar,
+  .machine-index-content {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+  }
+
+  .machine-index-header {
+    min-height: 74px;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .machine-index-header h1 {
+    margin: 0 0 6px;
+    color: #111827;
+    font-size: 20px;
+    line-height: 1.25;
+    font-weight: 750;
+  }
+
+  .machine-index-header p {
+    margin: 0;
+    color: #6b7280;
+    font-size: 13px;
+  }
+
+  .machine-index-search {
+    width: 360px;
+    height: 34px;
+    padding: 0 11px;
+    border: 1px solid #d8dee8;
+    border-radius: 5px;
+    background: #fff;
+    color: #111827;
+    font-size: 13px;
+    outline: 0;
+  }
+
+  .machine-index-search:focus {
+    border-color: #4674f6;
+    box-shadow: 0 0 0 2px rgba(70, 116, 246, 0.12);
+  }
+
+  .machine-index-header__tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .machine-index-button {
+    height: 34px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #d8dee8;
+    border-radius: 5px;
+    background: #ffffff;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .machine-index-button:disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+  }
+
+  .machine-index-layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: stretch;
+    overflow: hidden;
+    flex: 1 1 auto;
+  }
+
+  .machine-index-sidebar {
+    border: 0;
+    border-right: 1px solid #e5e7eb;
+    border-radius: 0;
+    background: #fbfcfe;
+    min-height: 0;
+  }
+
+  .machine-index-sidebar__head,
+  .machine-index-content__head {
+    min-height: 44px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .machine-index-sidebar__head h2,
+  .machine-index-content__head h2 {
+    margin: 0;
+    color: #111827;
+    font-size: 15px;
+    font-weight: 750;
+  }
+
+  .machine-index-sidebar__head span,
+  .machine-index-content__head span {
+    color: #6b7280;
+    font-size: 12px;
+  }
+
+  .machine-group {
+    padding: 10px 8px 4px;
+  }
+
+  .machine-group__title {
+    padding: 0 8px 6px;
+    color: #6b7280;
+    font-size: 12px;
+    font-weight: 750;
+  }
+
+  .machine-row {
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: #374151;
+    text-align: left;
+  }
+
+  .machine-row:hover {
+    background: #f3f6fb;
+  }
+
+  .machine-row.is-active {
+    border-color: #c7d7fe;
+    background: #eef4ff;
+    color: #2454d6;
+  }
+
+  .machine-row strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .machine-row span {
+    color: #6b7280;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .machine-index-content {
+    min-width: 0;
+    border: 0;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .machine-context {
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #ffffff;
+  }
+
+  .machine-context__item {
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 1px solid #edf0f5;
+    border-radius: 5px;
+    background: #fbfcfe;
+  }
+
+  .machine-context__item span {
+    display: block;
+    margin-bottom: 4px;
+    color: #6b7280;
+    font-size: 12px;
+  }
+
+  .machine-context__item strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #111827;
+    font-size: 13px;
+  }
+
+  .machine-context__item strong:has(.machine-status) {
+    display: inline-flex;
+    max-width: 100%;
+  }
+
+  .machine-project-wrap {
+    overflow-x: auto;
+    flex: 1 1 auto;
+    background: #ffffff;
+  }
+
+  .machine-project-table {
+    width: 100%;
+    min-width: 880px;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 12.5px;
+  }
+
+  .machine-project-table th,
+  .machine-project-table td {
+    height: 36px;
+    padding: 0 10px;
+    border-bottom: 1px solid #edf0f5;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .machine-project-table th {
+    background: #f8fafc;
+    color: #5c6675;
+    font-weight: 750;
+  }
+
+  .machine-project-table tbody tr:hover td {
+    background: #fbfdff;
+  }
+
+  .machine-status {
+    height: 22px;
+    padding: 0 8px;
+    display: inline-flex;
+    width: fit-content;
+    max-width: 100%;
+    align-items: center;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .machine-status--ok {
+    color: #16813a;
+    background: #ecfdf3;
+    border: 1px solid #b7ebc6;
+  }
+
+  .machine-status--pending {
+    color: #b45309;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+  }
+
+  .machine-actions {
+    display: inline-flex;
+    gap: 10px;
+  }
+
+  .machine-actions a {
+    color: #2454d6;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .machine-actions a:hover {
+    text-decoration: underline;
+  }
+
+  @media (max-width: 980px) {
+    .machine-index-header,
+    .machine-index-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .machine-index-header__tools {
+      width: 100%;
+      justify-content: flex-start;
+    }
+
+    .machine-index-search {
+      width: min(100%, 360px);
+    }
+
+    .machine-index-sidebar {
+      border-right: 0;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .machine-context {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>
+
+<div class="machine-index-page">
+  <section class="machine-index-header">
     <div>
-      <div class="machine-baseline-breadcrumb">Machine / Baseline</div>
-      <h1>机台 Baseline 模块</h1>
+      <h1>机台 Baseline</h1>
+      <p>按机台查看 Baseline 监控项目，并进入数据提交或趋势查看。</p>
+    </div>
+    <div class="machine-index-header__tools">
+      <input class="machine-index-search" id="machineBaselineSearch" type="search" placeholder="搜索机台 / 指标 / 条件对象" aria-label="搜索机台 / 指标 / 条件对象">
+      <button class="machine-index-button" type="button" disabled title="批量导入 Baseline 记录，待接入">批量导入（待接入）</button>
     </div>
   </section>
 
-  <section class="machine-baseline-grid" aria-label="Baseline module navigation">
-    {% for card in baseline_cards %}
-      <a href="{{ card.href }}" class="machine-baseline-card">
-        <div class="machine-baseline-card__icon">{{ card.code }}</div>
-        <div class="machine-baseline-card__body">
-          <h2>{{ card.title }}</h2>
-          {% if card.links %}
-            <div class="machine-baseline-card__links" aria-label="{{ card.title }} metrics">
-              {% for link in card.links %}
-                <span>{{ link.label }}</span>
-              {% endfor %}
-            </div>
-          {% endif %}
+  <section class="machine-index-layout">
+    <aside class="machine-index-sidebar">
+      <div class="machine-index-sidebar__head">
+        <h2>设备 / 机台</h2>
+        <span>{{ baseline_index.machines|length }} 台</span>
+      </div>
+      <div id="machineList">
+        {% for group in baseline_index.groups %}
+          <div class="machine-group">
+            <div class="machine-group__title">{{ group.name }}</div>
+            {% for machine in group.machines %}
+              <button
+                class="machine-row {% if machine.code == baseline_index.default_machine %}is-active{% endif %}"
+                type="button"
+                data-machine-code="{{ machine.code }}"
+                data-search-text="{{ (machine.name ~ ' ' ~ machine.code ~ ' ' ~ group.name)|lower }}"
+              >
+                <strong>{{ machine.name }}</strong>
+                <span>{{ machine.project_count }} 项</span>
+              </button>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    </aside>
+
+    <section class="machine-index-content">
+      <div class="machine-index-content__head">
+        <h2 id="machineContextTitle">-</h2>
+        <span id="machineContextType">-</span>
+      </div>
+
+      <div class="machine-context">
+        <div class="machine-context__item">
+          <span>机台</span>
+          <strong id="machineContextCode">-</strong>
         </div>
-        <span class="machine-baseline-card__cta">进入模块</span>
-      </a>
-    {% endfor %}
+        <div class="machine-context__item">
+          <span>项目数</span>
+          <strong id="machineContextCount">-</strong>
+        </div>
+        <div class="machine-context__item">
+          <span>最近记录</span>
+          <strong id="machineContextLatest">-</strong>
+        </div>
+        <div class="machine-context__item">
+          <span>状态</span>
+          <strong id="machineContextStatus">-</strong>
+        </div>
+      </div>
+
+      <div class="machine-project-wrap">
+        <table class="machine-project-table">
+          <thead>
+            <tr>
+              <th>监控项目</th>
+              <th>条件对象</th>
+              <th>字段模板</th>
+              <th>最近记录</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="machineProjectRows"></tbody>
+        </table>
+      </div>
+    </section>
   </section>
 </div>
+
+<script>
+  window.MACHINE_BASELINE_INDEX = {{ baseline_index | tojson }};
+
+  (function () {
+    const data = window.MACHINE_BASELINE_INDEX || { machines: [] };
+    const machines = data.machines || [];
+    let activeCode = data.default_machine || machines[0]?.code || "";
+
+    const els = {
+      rows: document.getElementById("machineProjectRows"),
+      title: document.getElementById("machineContextTitle"),
+      type: document.getElementById("machineContextType"),
+      code: document.getElementById("machineContextCode"),
+      count: document.getElementById("machineContextCount"),
+      latest: document.getElementById("machineContextLatest"),
+      status: document.getElementById("machineContextStatus"),
+      search: document.getElementById("machineBaselineSearch"),
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+    }
+
+    function statusClass(status) {
+      return status === "正常" ? "machine-status--ok" : "machine-status--pending";
+    }
+
+    function renderMachine(machineCode) {
+      const machine = machines.find((item) => item.code === machineCode) || machines[0];
+      if (!machine) return;
+      activeCode = machine.code;
+      document.querySelectorAll(".machine-row").forEach((row) => {
+        row.classList.toggle("is-active", row.dataset.machineCode === activeCode);
+      });
+
+      els.title.textContent = machine.name;
+      els.type.textContent = machine.equipment_type;
+      els.code.textContent = machine.code;
+      els.count.textContent = `${machine.project_count} 项`;
+      els.latest.textContent = machine.latest_record || "-";
+      els.status.innerHTML = `<span class="machine-status ${statusClass(machine.status)}">${escapeHtml(machine.status)}</span>`;
+      els.rows.innerHTML = (machine.projects || []).map((project) => `
+        <tr data-search-text="${escapeHtml(`${machine.name} ${machine.code} ${project.monitor_project} ${project.condition_object}`.toLowerCase())}">
+          <td>${escapeHtml(project.monitor_project)}</td>
+          <td>${escapeHtml(project.condition_object)}</td>
+          <td>${escapeHtml(project.field_template)}</td>
+          <td>${escapeHtml(project.latest_record)}</td>
+          <td><span class="machine-status ${statusClass(project.status)}">${escapeHtml(project.status)}</span></td>
+          <td>
+            <span class="machine-actions">
+              <a href="${escapeHtml(project.submit_url)}">提交数据</a>
+              <a href="${escapeHtml(project.trend_url)}">查看趋势</a>
+            </span>
+          </td>
+        </tr>
+      `).join("");
+      applySearch();
+    }
+
+    function applySearch() {
+      const query = (els.search.value || "").trim().toLowerCase();
+      document.querySelectorAll(".machine-row").forEach((row) => {
+        row.hidden = query && !row.dataset.searchText.includes(query);
+      });
+      document.querySelectorAll("#machineProjectRows tr").forEach((row) => {
+        row.hidden = query && !row.dataset.searchText.includes(query);
+      });
+    }
+
+    document.querySelectorAll(".machine-row").forEach((row) => {
+      row.addEventListener("click", () => renderMachine(row.dataset.machineCode));
+    });
+    els.search.addEventListener("input", applySearch);
+    renderMachine(activeCode);
+  })();
+</script>
 
 {% endblock %}

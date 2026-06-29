@@ -28,6 +28,44 @@ def baseline_v2_page(machine_code: str, sheet_code: str):
     )
 
 
+@baseline_v2_bp.route("/baseline/<machine_code>/<sheet_code>/submit")
+def baseline_v2_submit_page(machine_code: str, sheet_code: str):
+    if machine_code.strip().lower() == "mla150" and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_submit_page", machine_code="mla150", sheet_code="cd"))
+    if machine_code.strip().lower() in {"dwl66-1", "dwl66-2"} and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_submit_page", machine_code=machine_code.strip().lower(), sheet_code="cd"))
+    if machine_code.strip().lower() == "duv" and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_submit_page", machine_code="duv", sheet_code="focus"))
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+
+    return render_template(
+        "baseline_submit.html",
+        page_data=services.build_submit_page_data(machine_code, sheet_code),
+    )
+
+
+@baseline_v2_bp.route("/baseline/<machine_code>/<sheet_code>/trend")
+def baseline_v2_trend_page(machine_code: str, sheet_code: str):
+    if machine_code.strip().lower() == "mla150" and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_trend_page", machine_code="mla150", sheet_code="cd"))
+    if machine_code.strip().lower() in {"dwl66-1", "dwl66-2"} and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_trend_page", machine_code=machine_code.strip().lower(), sheet_code="cd"))
+    if machine_code.strip().lower() == "duv" and sheet_code.strip().lower() == "default":
+        return redirect(url_for("baseline_v2.baseline_v2_trend_page", machine_code="duv", sheet_code="focus"))
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+
+    return render_template(
+        "baseline_trend.html",
+        page_data=services.build_trend_page_data(machine_code, sheet_code),
+    )
+
+
 @baseline_v2_bp.get("/baseline/api/<machine_code>/<sheet_code>/data")
 def baseline_v2_data(machine_code: str, sheet_code: str):
     try:

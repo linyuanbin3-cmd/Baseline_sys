@@ -4,6 +4,7 @@ from flask import flash, redirect, render_template, request, url_for
 
 from modules.core import services as core_services
 from modules.core.models import ChemicalBatch, ChemicalType, Machine
+from modules.baseline_v2 import services as baseline_services
 from modules.main import main_bp
 
 
@@ -14,7 +15,99 @@ def home():
 
 @main_bp.route("/machine/baseline")
 def machine_baseline_index():
-    return render_template("machine_baseline_index.html")
+    return render_template(
+        "machine_baseline_index.html",
+        baseline_index=build_machine_baseline_index(),
+    )
+
+
+def build_machine_baseline_index() -> dict:
+    machines = []
+    for machine_code, config in baseline_services.MODULE_CONFIGS.items():
+        projects = []
+        latest_record = ""
+        for sheet_code, sheet_config in config["sheets"].items():
+            rows = baseline_services.list_rows(machine_code, sheet_code)
+            latest = rows[0].get("date", "") if rows else ""
+            latest_record = max(filter(None, [latest_record, latest]), default="")
+            projects.append(
+                {
+                    "machine_code": machine_code,
+                    "sheet_code": sheet_code,
+                    "monitor_project": sheet_config.get("label", sheet_code),
+                    "condition_object": baseline_condition_object(sheet_config),
+                    "field_template": f"{sheet_config.get('label', sheet_code)} 字段模板",
+                    "latest_record": latest or "-",
+                    "status": "正常" if latest else "待更新",
+                    "submit_url": url_for(
+                        "baseline_v2.baseline_v2_submit_page",
+                        machine_code=machine_code,
+                        sheet_code=sheet_code,
+                    ),
+                    "trend_url": url_for(
+                        "baseline_v2.baseline_v2_trend_page",
+                        machine_code=machine_code,
+                        sheet_code=sheet_code,
+                    ),
+                }
+            )
+        machine_entry = {
+            "code": machine_code,
+            "name": config.get("module_label", machine_code),
+            "equipment_type": baseline_equipment_type(machine_code, config),
+            "project_count": len(projects),
+            "latest_record": latest_record or "-",
+            "status": "正常" if latest_record else "待更新",
+            "projects": projects,
+        }
+        if machine_code == "offline-inline":
+            for display_code, display_name in [
+                ("offline-1", "Offline-1"),
+                ("offline-2", "Offline-2"),
+                ("inline", "Inline"),
+            ]:
+                machines.append({**machine_entry, "code": display_code, "name": display_name})
+        else:
+            machines.append(machine_entry)
+
+    groups = []
+    for equipment_type in dict.fromkeys(machine["equipment_type"] for machine in machines):
+        groups.append(
+            {
+                "name": equipment_type,
+                "machines": [
+                    machine for machine in machines if machine["equipment_type"] == equipment_type
+                ],
+            }
+        )
+    return {
+        "groups": groups,
+        "machines": machines,
+        "default_machine": machines[0]["code"] if machines else "",
+    }
+
+
+def baseline_equipment_type(machine_code: str, config: dict) -> str:
+    if machine_code in {"mla150", "dwl66-1", "dwl66-2"}:
+        return "直写曝光设备"
+    if machine_code == "duv":
+        return "DUV 曝光设备"
+    if machine_code in {"ma8", "la200"}:
+        return "手动曝光设备"
+    if machine_code == "offline-inline":
+        return "涂胶显影 / 光刻胶"
+    if machine_code in {"particle-size", "ellipsometer"}:
+        return "颗粒 / 膜厚量测"
+    return config.get("module_label", "其他设备")
+
+
+def baseline_condition_object(sheet_config: dict) -> str:
+    targets = sheet_config.get("targets") or []
+    if targets:
+        return " / ".join(str(target) for target in targets[:3])
+    if sheet_config.get("filter_value"):
+        return str(sheet_config["filter_value"])
+    return "默认条件"
 
 
 @main_bp.route("/maintain")
@@ -40,6 +133,14 @@ def maintain():
         chemicals=chemicals,
         chem_records=chem_records,
         all_chems=all_chems,
+    )
+
+
+@main_bp.route("/maintain/baseline-config")
+def baseline_config():
+    return render_template(
+        "baseline_config.html",
+        page_data=baseline_services.build_baseline_config_workspace_data(),
     )
 
 

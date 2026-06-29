@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_data.baseline_title }} - 趋势查看</title>
+  <link href="{{ url_for('static', filename='css/baseline_trend.css') }}?v=20260629p3b" rel="stylesheet">
+</head>
+<body>
+  <nav class="trend-topbar">
+    <div class="trend-topbar__inner">
+      <a class="trend-brand" href="{{ url_for('main.home') }}">光刻管理系统</a>
+      <div class="trend-nav">
+        <a href="{{ url_for('main.home') }}">首页</a>
+        <a class="is-active" href="{{ url_for('main.machine_baseline_index') }}">机台 Baseline</a>
+        <a href="{{ url_for('main.maintain') }}">数据维护</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="trend-page">
+    <section class="trend-shell">
+      <header class="trend-context">
+        <div>
+          <div class="trend-context__title">
+            <h1>Baseline 趋势查看</h1>
+            <span>{{ page_data.module_label }} / {{ page_data.sheet_label }} / {{ page_data.condition_object }}</span>
+          </div>
+          <div class="trend-meta">
+            <span>字段模板：{{ page_data.field_template }}</span>
+            <span>记录 {{ page_data.record_count }}</span>
+            <span>异常 {{ page_data.abnormal_count }}</span>
+            <span>最近记录 {{ page_data.latest_record }}</span>
+          </div>
+        </div>
+        <div class="trend-context__actions">
+          <a class="trend-button" href="{{ page_data.index_url }}">返回</a>
+          <a class="trend-button" href="{{ page_data.export_url }}" id="trendExportLink">导出数据</a>
+          <a class="trend-button trend-button--primary" href="{{ page_data.submit_page_url }}">查看提交</a>
+        </div>
+      </header>
+
+      <section class="trend-filter">
+        <label>
+          <span>开始日期</span>
+          <input id="trendStartDate" type="date">
+        </label>
+        <label>
+          <span>结束日期</span>
+          <input id="trendEndDate" type="date">
+        </label>
+        <label>
+          <span>Recipe / 型号</span>
+          <select id="trendRecipe">
+            <option value="">全部</option>
+            {% for item in page_data.recipe_options %}
+              <option value="{{ item.value }}">{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>关键指标</span>
+          <select id="trendMetric">
+            {% for item in page_data.metric_options %}
+              <option value="{{ item.value }}">{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>状态</span>
+          <select id="trendStatus">
+            <option value="">全部</option>
+            {% for item in page_data.status_options %}
+              <option value="{{ item.value }}">{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="trend-check">
+          <input id="trendRemarkOnly" type="checkbox">
+          <span>仅看有备注</span>
+        </label>
+        <button class="trend-button" id="trendReset" type="button">重置</button>
+      </section>
+
+      <section class="trend-chart-panel">
+        <div class="trend-panel-head">
+          <h2 id="trendChartTitle">趋势图</h2>
+          <span>坐标轴 / 网格线 / 图例 / tooltip</span>
+        </div>
+        <div class="trend-chart" id="baselineTrendChart"></div>
+      </section>
+
+      <section class="trend-table-panel">
+        <div class="trend-panel-head">
+          <h2>历史数据明细</h2>
+          <span id="trendTableCount">{{ page_data.record_count }} 条</span>
+        </div>
+        <div class="trend-table-wrap">
+          <table class="trend-table">
+            <thead>
+              <tr>
+                {% for col in page_data.table_columns %}
+                  <th>{{ col.label }}</th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody id="trendTableBody">
+              {% for row in page_data.rows %}
+                <tr>
+                  {% for col in page_data.table_columns %}
+                    <td>{{ row[col.key] }}</td>
+                  {% endfor %}
+                </tr>
+              {% else %}
+                <tr><td colspan="{{ [page_data.table_columns|length, 1]|max }}">暂无记录</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    window.BASELINE_TREND_DATA = {{ page_data | tojson }};
+  </script>
+  <script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/baseline_trend.js') }}?v=20260629p3"></script>
+</body>
+</html>

@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_data.baseline_title }} - 数据提交</title>
+  <link href="{{ url_for('static', filename='css/baseline_v2.css') }}?v=20260629submit" rel="stylesheet">
+  <style>
+    :root {
+      --submit-bg: #f5f7fa;
+      --submit-border: #e5e7eb;
+      --submit-text: #111827;
+      --submit-muted: #6b7280;
+      --submit-blue: #4674f6;
+      --submit-green: #16813a;
+      --submit-orange: #f59e0b;
+    }
+
+    body {
+      background: var(--submit-bg);
+      font-size: 13px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .submit-topbar {
+      height: 52px;
+      background: #fff;
+      border-bottom: 1px solid var(--submit-border);
+    }
+
+    .submit-topbar__inner {
+      width: min(100% - 48px, 1520px);
+      height: 100%;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 34px;
+    }
+
+    .submit-brand {
+      color: var(--submit-text);
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .submit-nav {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      height: 100%;
+    }
+
+    .submit-nav a {
+      height: 100%;
+      display: inline-flex;
+      align-items: center;
+      color: #4b5563;
+      text-decoration: none;
+      border-bottom: 2px solid transparent;
+      font-size: 13px;
+    }
+
+    .submit-nav a.is-active {
+      color: var(--submit-blue);
+      border-bottom-color: var(--submit-blue);
+      font-weight: 650;
+    }
+
+    .submit-page {
+      width: min(100% - 36px, 1520px);
+      margin: 0 auto;
+      padding: 14px 0 18px;
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .submit-shell {
+      background: #fff;
+      border: 1px solid var(--submit-border);
+      border-radius: 6px;
+      overflow: hidden;
+      flex: 1 0 auto;
+    }
+
+    .submit-context {
+      min-height: 72px;
+      padding: 14px 16px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--submit-border);
+    }
+
+    .submit-context__title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .submit-context h1 {
+      margin: 0;
+      color: var(--submit-text);
+      font-size: 18px;
+      line-height: 1.25;
+    }
+
+    .submit-context__tag {
+      height: 26px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid #d8dee8;
+      border-radius: 4px;
+      background: #f8fafc;
+      color: #4b5563;
+      font-weight: 600;
+    }
+
+    .submit-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      color: var(--submit-muted);
+    }
+
+    .submit-meta span + span {
+      padding-left: 12px;
+      border-left: 1px solid var(--submit-border);
+    }
+
+    .submit-status {
+      height: 22px;
+      padding: 0 8px;
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid #b7ebc6;
+      border-radius: 4px;
+      color: var(--submit-green);
+      background: #ecfdf3;
+      font-weight: 650;
+      line-height: 1;
+    }
+
+    .submit-status.is-pending {
+      color: #b45309;
+      border-color: #fed7aa;
+      background: #fff7ed;
+    }
+
+    .submit-main {
+      display: grid;
+      grid-template-columns: minmax(0, 2.2fr) minmax(360px, 1fr);
+      align-items: stretch;
+    }
+
+    .submit-form-panel,
+    .submit-side-panel {
+      min-width: 0;
+    }
+
+    .submit-side-panel {
+      border-left: 1px solid var(--submit-border);
+      background: #fcfdff;
+    }
+
+    .submit-section-head {
+      min-height: 44px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--submit-border);
+    }
+
+    .submit-section-head h2 {
+      margin: 0;
+      color: var(--submit-text);
+      font-size: 15px;
+    }
+
+    .submit-section-head span {
+      color: var(--submit-muted);
+      font-size: 12px;
+    }
+
+    .submit-form {
+      padding: 16px;
+    }
+
+    .submit-group {
+      margin-bottom: 22px;
+    }
+
+    .submit-group__title {
+      margin: 0 0 14px;
+      padding-left: 10px;
+      border-left: 3px solid var(--submit-blue);
+      color: var(--submit-text);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .submit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(180px, 1fr));
+      gap: 14px 16px;
+    }
+
+    .submit-field {
+      min-width: 0;
+      display: grid;
+      gap: 6px;
+    }
+
+    .submit-field label {
+      color: #4b5563;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .submit-required {
+      color: #d97706;
+      margin-right: 3px;
+    }
+
+    .submit-input-wrap {
+      display: flex;
+      min-width: 0;
+    }
+
+    .submit-field input {
+      width: 100%;
+      height: 32px;
+      min-width: 0;
+      padding: 0 10px;
+      border: 1px solid #d8dee8;
+      border-radius: 4px;
+      background: #fff;
+      color: var(--submit-text);
+      outline: 0;
+      font-size: 13px;
+    }
+
+    .submit-field input:focus {
+      border-color: var(--submit-blue);
+      box-shadow: 0 0 0 2px rgba(70, 116, 246, 0.12);
+    }
+
+    .submit-field input[readonly] {
+      background: #f8fafc;
+      color: #6b7280;
+    }
+
+    .submit-unit {
+      width: 48px;
+      height: 32px;
+      margin-left: -1px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #d8dee8;
+      border-radius: 0 4px 4px 0;
+      background: #f8fafc;
+      color: #6b7280;
+      font-size: 12px;
+      flex: 0 0 48px;
+    }
+
+    .submit-input-wrap.has-unit input {
+      border-radius: 4px 0 0 4px;
+    }
+
+    .submit-field.is-calculated input {
+      border-style: dashed;
+    }
+
+    .submit-field.is-attention input:not([readonly]) {
+      border-color: #f6b04b;
+    }
+
+    .submit-hint {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border: 1px solid var(--submit-border);
+      border-radius: 4px;
+      background: #fafbfc;
+      color: #6b7280;
+      font-size: 12px;
+    }
+
+    .submit-hint strong {
+      color: #d97706;
+    }
+
+    .submit-side-body {
+      padding: 14px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .submit-card {
+      border: 1px solid var(--submit-border);
+      border-radius: 5px;
+      background: #fff;
+      overflow: hidden;
+    }
+
+    .submit-card__head {
+      min-height: 38px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--submit-border);
+    }
+
+    .submit-card__head h3 {
+      margin: 0;
+      font-size: 14px;
+    }
+
+    .submit-card__head span {
+      color: var(--submit-muted);
+      font-size: 12px;
+    }
+
+    .submit-recent-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 12px;
+    }
+
+    .submit-recent-table th,
+    .submit-recent-table td {
+      height: 31px;
+      padding: 0 10px;
+      border-bottom: 1px solid #edf0f5;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .submit-recent-table th {
+      background: #f8fafc;
+      color: #5c6675;
+      font-weight: 700;
+    }
+
+    .submit-recent-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .submit-rule-grid {
+      padding: 12px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .submit-rule {
+      min-height: 56px;
+      padding: 10px;
+      border: 1px solid #edf0f5;
+      border-radius: 4px;
+      background: #fff;
+      display: grid;
+      align-content: center;
+      gap: 5px;
+    }
+
+    .submit-rule span {
+      color: var(--submit-muted);
+      font-size: 12px;
+    }
+
+    .submit-rule strong {
+      color: var(--submit-text);
+      font-size: 13px;
+      word-break: break-word;
+    }
+
+    .submit-footer {
+      min-height: 56px;
+      width: min(100% - 36px, 1520px);
+      margin: 0 auto;
+      padding: 10px 0;
+      flex: 0 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: transparent;
+    }
+
+    .submit-footer__right {
+      display: flex;
+      gap: 10px;
+    }
+
+    .submit-button {
+      height: 32px;
+      padding: 0 16px;
+      border: 1px solid #d8dee8;
+      border-radius: 4px;
+      background: #fff;
+      color: #374151;
+      font-weight: 650;
+      font-size: 13px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .submit-button--primary {
+      border-color: var(--submit-blue);
+      background: var(--submit-blue);
+      color: #fff;
+    }
+
+    .submit-button:disabled {
+      cursor: not-allowed;
+      opacity: 0.58;
+    }
+
+    .submit-toast {
+      position: fixed;
+      right: 18px;
+      bottom: 72px;
+      z-index: 30;
+      padding: 10px 12px;
+      border: 1px solid var(--submit-border);
+      border-radius: 5px;
+      background: #fff;
+      color: var(--submit-text);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+      font-size: 13px;
+    }
+
+    .submit-toast[hidden] {
+      display: none;
+    }
+
+    @media (max-width: 1100px) {
+      .submit-main {
+        grid-template-columns: 1fr;
+      }
+
+      .submit-side-panel {
+        border-left: 0;
+        border-top: 1px solid var(--submit-border);
+      }
+
+      .submit-grid {
+        grid-template-columns: repeat(2, minmax(160px, 1fr));
+      }
+    }
+
+    @media (max-width: 680px) {
+      .submit-topbar__inner,
+      .submit-page {
+        width: calc(100% - 24px);
+      }
+
+      .submit-context {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .submit-grid,
+      .submit-rule-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="submit-topbar">
+    <div class="submit-topbar__inner">
+      <a class="submit-brand" href="{{ url_for('main.home') }}">光刻管理系统</a>
+      <nav class="submit-nav" aria-label="主导航">
+        <a href="{{ url_for('main.home') }}">首页</a>
+        <a href="{{ url_for('main.machine_baseline_index') }}" class="is-active">机台 Baseline</a>
+        <a href="{{ url_for('main.maintain') }}">数据维护</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="submit-page" data-machine-code="{{ page_data.machine_code }}" data-sheet-code="{{ page_data.sheet_code }}">
+    <section class="submit-shell">
+      <header class="submit-context">
+        <div>
+          <div class="submit-context__title">
+            <h1>{{ page_data.page_title }}</h1>
+            <span class="submit-context__tag">{{ page_data.module_label }} / {{ page_data.sheet_label }} / {{ page_data.condition_object }}</span>
+          </div>
+          <div class="submit-meta">
+            <span>字段模板：{{ page_data.field_template }}</span>
+            <span>字段 {{ page_data.field_count }}</span>
+            <span>最近记录 {{ page_data.last_record }}</span>
+            <span>状态 <b class="submit-status {% if page_data.status != '正常' %}is-pending{% endif %}">{{ page_data.status }}</b></span>
+          </div>
+        </div>
+        <a class="submit-button" href="{{ page_data.index_url }}">返回 Baseline 首页</a>
+      </header>
+
+      <div class="submit-main">
+        <section class="submit-form-panel">
+          <div class="submit-section-head">
+            <h2>动态提交表单</h2>
+            <span>模板驱动，只填写记录值</span>
+          </div>
+          <form class="submit-form" id="baselineSubmitForm">
+            {% set base_keys = ["date", "record_date", "recipe", "machine", "model", "target", "equipment", "uv_type", "data_type", "remark"] %}
+            <section class="submit-group">
+              <h2 class="submit-group__title">基础信息</h2>
+              <div class="submit-grid">
+                {% for col in page_data.columns if col.key in base_keys %}
+                  {% set unit = "%" if col.type == "percentage" else (col.unit|default("")) %}
+                  {% set required = col.key != "remark" and (col.system or col.unique or col.key in ["date", "record_date"]) %}
+                  {% set calculated = col.type == "calculated" %}
+                  <div class="submit-field {% if calculated %}is-calculated{% endif %}" data-field-key="{{ col.key }}">
+                    <label>{% if required %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
+                    <div class="submit-input-wrap {% if unit %}has-unit{% endif %}">
+                      <input
+                        name="{{ col.key }}"
+                        type="{% if col.type == 'date' %}date{% elif col.type in ['number', 'percentage', 'calculated'] %}number{% else %}text{% endif %}"
+                        {% if col.type in ['number', 'percentage', 'calculated'] %}step="any"{% endif %}
+                        {% if calculated %}readonly placeholder="自动计算"{% endif %}
+                        {% if required and not calculated %}required{% endif %}
+                      >
+                      {% if unit %}<span class="submit-unit">{{ unit }}</span>{% endif %}
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            </section>
+
+            <section class="submit-group">
+              <h2 class="submit-group__title">测量字段</h2>
+              <div class="submit-grid">
+                {% for col in page_data.columns if col.key not in base_keys %}
+                  {% set unit = "%" if col.type == "percentage" else (col.unit|default("")) %}
+                  {% set calculated = col.type == "calculated" %}
+                  <div class="submit-field {% if calculated %}is-calculated{% endif %}" data-field-key="{{ col.key }}">
+                    <label>{% if col.unique %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
+                    <div class="submit-input-wrap {% if unit %}has-unit{% endif %}">
+                      <input
+                        name="{{ col.key }}"
+                        type="{% if col.type == 'date' %}date{% elif col.type in ['number', 'percentage', 'calculated'] %}number{% else %}text{% endif %}"
+                        {% if col.type in ['number', 'percentage', 'calculated'] %}step="any"{% endif %}
+                        {% if calculated %}readonly placeholder="自动计算"{% endif %}
+                        {% if col.unique and not calculated %}required{% endif %}
+                      >
+                      {% if unit %}<span class="submit-unit">{{ unit }}</span>{% endif %}
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+              <div class="submit-hint">
+                <strong>橙色边框：</strong>仅用于校验预警、超出范围或需关注字段。
+                {% if page_data.has_calculated_fields %}
+                  计算字段只读，公式在数据维护页配置。
+                {% else %}
+                  当前字段模板未配置自动计算字段。
+                {% endif %}
+              </div>
+            </section>
+          </form>
+        </section>
+
+        <aside class="submit-side-panel">
+          <div class="submit-section-head">
+            <h2>辅助信息</h2>
+            <span>只读参考</span>
+          </div>
+          <div class="submit-side-body">
+            <section class="submit-card">
+              <div class="submit-card__head">
+                <h3>最近 5 条记录</h3>
+                <span>{{ page_data.module_label }} / {{ page_data.sheet_label }}</span>
+              </div>
+              <table class="submit-recent-table" id="submitRecentTable">
+                <thead>
+                  <tr>
+                    {% for col in page_data.recent_columns %}
+                      <th>{{ col.label }}</th>
+                    {% endfor %}
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in page_data.recent_rows %}
+                    <tr>
+                      {% for col in page_data.recent_columns %}
+                        <td>{{ row[col.key] }}</td>
+                      {% endfor %}
+                    </tr>
+                  {% else %}
+                    <tr><td colspan="{{ [page_data.recent_columns|length, 1]|max }}">暂无记录</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </section>
+
+            <section class="submit-card">
+              <div class="submit-card__head">
+                <h3>参考规则</h3>
+                <span>模板规则</span>
+              </div>
+              <div class="submit-rule-grid">
+                {% for rule in page_data.rules %}
+                  <div class="submit-rule">
+                    <span>{{ rule.label }}</span>
+                    <strong>{{ rule.value }}</strong>
+                  </div>
+                {% endfor %}
+              </div>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="submit-footer">
+    <a class="submit-button" href="{{ page_data.index_url }}">返回</a>
+    <div class="submit-footer__right">
+      <button class="submit-button" type="button" id="submitDraftButton" disabled>保存草稿</button>
+      <button class="submit-button submit-button--primary" type="submit" form="baselineSubmitForm" id="submitRecordButton">提交记录</button>
+    </div>
+  </footer>
+
+  <div class="submit-toast" id="submitToast" hidden></div>
+
+  <script>
+    window.BASELINE_SUBMIT_DATA = {{ page_data | tojson }};
+  </script>
+  <script>
+    (function () {
+      const pageData = window.BASELINE_SUBMIT_DATA || {};
+      const form = document.getElementById("baselineSubmitForm");
+      const toastNode = document.getElementById("submitToast");
+      const submitButton = document.getElementById("submitRecordButton");
+
+      function toast(message) {
+        toastNode.textContent = message;
+        toastNode.hidden = false;
+        window.clearTimeout(toast.timer);
+        toast.timer = window.setTimeout(() => { toastNode.hidden = true; }, 2600);
+      }
+
+      function today() {
+        const d = new Date();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${d.getFullYear()}-${m}-${day}`;
+      }
+
+      function seedDefaults() {
+        const dateInput = form?.querySelector('input[name="date"], input[name="record_date"]');
+        if (dateInput && !dateInput.value) dateInput.value = today();
+      }
+
+      function payloadFromForm() {
+        const payload = {};
+        new FormData(form).forEach((value, key) => {
+          payload[key] = value;
+        });
+        form.querySelectorAll("input[readonly][name]").forEach((input) => {
+          if (input.value) payload[input.name] = input.value;
+        });
+        return payload;
+      }
+
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+      }
+
+      function renderRecentRows(rows) {
+        const table = document.getElementById("submitRecentTable");
+        if (!table) return;
+        const columns = pageData.recent_columns || [];
+        const visibleRows = rows.slice(0, 5);
+        table.querySelector("tbody").innerHTML = visibleRows.length
+          ? visibleRows.map((row) => `<tr>${columns.map((col) => `<td>${escapeHtml(row[col.key] ?? "")}</td>`).join("")}</tr>`).join("")
+          : `<tr><td colspan="${Math.max(columns.length, 1)}">暂无记录</td></tr>`;
+      }
+
+      async function handleSubmit(event) {
+        event.preventDefault();
+        submitButton.disabled = true;
+        try {
+          const res = await fetch(pageData.submit_url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payloadFromForm()),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.ok) {
+            toast(json.error || "提交失败");
+            return;
+          }
+          if (json.page_data?.rows) {
+            pageData.recent_rows = json.page_data.rows.slice(0, 5);
+            renderRecentRows(pageData.recent_rows);
+          }
+          form.reset();
+          seedDefaults();
+          toast("记录已提交");
+        } catch (error) {
+          toast("提交失败，请稍后重试");
+        } finally {
+          submitButton.disabled = false;
+        }
+      }
+
+      seedDefaults();
+      form?.addEventListener("submit", handleSubmit);
+    })();
+  </script>
+</body>
+</html>

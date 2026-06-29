@@ -856,6 +856,283 @@ def build_page_data(machine_code: str, sheet_code: str, filters: dict | None = N
     }
 
 
+def build_submit_page_data(machine_code: str, sheet_code: str) -> dict:
+    ensure_storage()
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    config = page_config(machine_code, sheet_code)
+    module = module_config(machine_code)
+    column_config = get_page_config(machine_code, sheet_code, "columns")
+    columns = visible_columns(machine_code, sheet_code, column_config)
+    rows = apply_calculated_columns(list_rows(machine_code, sheet_code), columns)
+    recent_rows = rows[:5]
+    latest = recent_rows[0] if recent_rows else {}
+    numeric_columns = [col for col in columns if col.get("type") in {"number", "percentage", "calculated"}]
+    required_columns = [
+        col
+        for col in columns
+        if col.get("key") != "remark" and (col.get("system") or col.get("unique"))
+    ]
+    field_count = len([col for col in columns if col.get("key") != "remark"])
+
+    return {
+        "machine_code": machine_code,
+        "sheet_code": sheet_code,
+        "module_label": module.get("module_label", machine_code),
+        "sheet_label": config.get("label", sheet_code),
+        "breadcrumb": breadcrumb(machine_code, sheet_code),
+        "page_title": "Baseline 数据提交",
+        "baseline_title": page_title(machine_code, sheet_code),
+        "submit_url": f"/baseline/api/{machine_code}/{sheet_code}/records",
+        "index_url": "/machine/baseline",
+        "trend_url": f"/baseline/{machine_code}/{sheet_code}",
+        "field_template": f"{config.get('label', sheet_code)} 字段模板",
+        "condition_object": submit_condition_object(machine_code, sheet_code, recent_rows),
+        "last_record": latest.get("date", "-") or "-",
+        "status": "正常" if recent_rows else "待更新",
+        "columns": columns,
+        "recent_rows": recent_rows,
+        "recent_columns": recent_record_columns(columns),
+        "rules": submit_reference_rules(config, columns, numeric_columns, field_count),
+        "field_count": field_count,
+        "required_count": len(required_columns),
+        "calculated_count": len([col for col in columns if col.get("type") == "calculated"]),
+        "has_calculated_fields": any(col.get("type") == "calculated" for col in columns),
+    }
+
+
+def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
+    page_data = build_page_data(machine_code, sheet_code)
+    rows = page_data.get("rows") or []
+    columns = page_data.get("table_columns") or []
+    charts = page_data.get("charts") or []
+    latest = rows[0] if rows else {}
+    abnormal_count = len(
+        [
+            row
+            for row in rows
+            if str(row.get("status", "")).strip() in {"异常", "NG", "abnormal", "warning"}
+        ]
+    )
+    recipe_options = []
+    for key in ("recipe", "model", "target", "uv_type", "equipment", "data_type"):
+        values = sorted({str(row.get(key, "")).strip() for row in rows if str(row.get(key, "")).strip()})
+        if values:
+            recipe_options = [{"value": value, "label": value} for value in values]
+            break
+    metric_options = [
+        {"value": chart.get("id"), "label": chart.get("title") or chart.get("series_name") or chart.get("id")}
+        for chart in charts
+        if chart.get("id")
+    ]
+    metric_values = {str(option["value"]) for option in metric_options}
+    metric_options.extend(
+        {"value": col.get("key"), "label": col.get("label") or col.get("key")}
+        for col in columns
+        if col.get("type") in {"number", "percentage", "calculated"}
+        and str(col.get("key")) not in metric_values
+    )
+
+    page_data.update(
+        {
+            "page_title": "Baseline 趋势查看",
+            "baseline_title": page_title(machine_code, sheet_code),
+            "module_label": module_config(machine_code).get("module_label", machine_code),
+            "sheet_label": page_config(machine_code, sheet_code).get("label", sheet_code),
+            "field_template": f"{page_config(machine_code, sheet_code).get('label', sheet_code)} 字段模板",
+            "condition_object": submit_condition_object(machine_code, sheet_code, rows),
+            "record_count": len(rows),
+            "abnormal_count": abnormal_count,
+            "latest_record": latest.get("date", "-") or "-",
+            "submit_page_url": f"/baseline/{machine_code}/{sheet_code}/submit",
+            "index_url": "/machine/baseline",
+            "api_data_url": f"/baseline/api/{machine_code}/{sheet_code}/data",
+            "export_url": f"/baseline/api/{machine_code}/{sheet_code}/export",
+            "metric_options": metric_options,
+            "recipe_options": recipe_options,
+            "status_options": [
+                {"value": "正常", "label": "正常"},
+                {"value": "待更新", "label": "待更新"},
+                {"value": "异常", "label": "异常"},
+            ],
+        }
+    )
+    return page_data
+
+
+def build_baseline_config_workspace_data() -> dict:
+    ensure_storage()
+    machines = []
+    projects = []
+    field_templates = []
+    calculation_rules = []
+    trend_configs = []
+    formula_fields = ["C", "TC", "T", "BC", "B", "LC", "L", "RC", "R"]
+    example_formula = "ROUND((MAX(C,TC,T,BC,B,LC,L,RC,R)-MIN(C,TC,T,BC,B,LC,L,RC,R))/AVERAGE(C,TC,T,BC,B,LC,L,RC,R)*100,2)"
+
+    for machine_code, module in MODULE_CONFIGS.items():
+        sheets = module.get("sheets") or {}
+        machines.append(
+            {
+                "code": machine_code,
+                "name": module.get("module_label", machine_code),
+                "project_count": len(sheets),
+            }
+        )
+        for sheet_code, sheet in sheets.items():
+            columns_config = get_page_config(machine_code, sheet_code, "columns")
+            charts_config = get_page_config(machine_code, sheet_code, "charts")
+            columns = all_columns(machine_code, sheet_code, columns_config)
+            calculated_columns = [col for col in columns if col.get("type") == "calculated"]
+            projects.append(
+                {
+                    "machine_code": machine_code,
+                    "sheet_code": sheet_code,
+                    "machine_name": module.get("module_label", machine_code),
+                    "project_name": sheet.get("label", sheet_code),
+                    "template_name": f"{sheet.get('label', sheet_code)} 字段模板",
+                    "field_count": len(columns),
+                    "chart_count": len(charts_config.get("charts") or []),
+                    "calculation_count": len(calculated_columns),
+                }
+            )
+            field_templates.append(
+                {
+                    "name": f"{sheet.get('label', sheet_code)} 字段模板",
+                    "machine_name": module.get("module_label", machine_code),
+                    "project_name": sheet.get("label", sheet_code),
+                    "field_count": len(columns),
+                }
+            )
+            trend_configs.append(
+                {
+                    "name": f"{module.get('module_label', machine_code)} / {sheet.get('label', sheet_code)}",
+                    "default_metric": (charts_config.get("charts") or [{}])[0].get("title", "未配置"),
+                    "metric_count": len(charts_config.get("charts") or []),
+                    "table_columns": len([col for col in columns if col.get("visible", True)]),
+                }
+            )
+            for col in calculated_columns:
+                calculation_rules.append(
+                    {
+                        "name": f"{col.get('label', col.get('key'))} 计算",
+                        "template": f"{sheet.get('label', sheet_code)} 字段模板",
+                        "output_field": col.get("label") or col.get("key"),
+                        "output_key": col.get("key"),
+                        "trigger": "提交前自动计算",
+                        "status": "active",
+                        "formula": col.get("formula") or "",
+                        "fields": [item.get("label") or item.get("key") for item in columns if item.get("type") in {"number", "percentage"}][:12],
+                    }
+                )
+
+    if not calculation_rules:
+        calculation_rules = [
+            {
+                "name": "CD Uni 计算",
+                "template": "CD九点测量 v1",
+                "output_field": "Uni",
+                "output_key": "uni",
+                "trigger": "提交前自动计算",
+                "status": "draft",
+                "formula": example_formula,
+                "fields": formula_fields,
+                "draft": True,
+            }
+        ]
+
+    selected_rule = calculation_rules[0]
+    categories = [
+        {"key": "machines", "label": "机台配置", "count": len(machines)},
+        {"key": "projects", "label": "Baseline 项目", "count": len(projects)},
+        {"key": "templates", "label": "字段模板", "count": len(field_templates)},
+        {"key": "calculations", "label": "计算规则", "count": len(calculation_rules), "active": True},
+        {"key": "judgment", "label": "判定规则", "count": 0},
+        {"key": "cycle", "label": "记录周期", "count": 0},
+        {"key": "trend", "label": "趋势展示配置", "count": len(trend_configs)},
+    ]
+
+    return {
+        "active_nav": "maintain",
+        "title": "数据维护",
+        "subtitle": "维护机台、Baseline 项目、字段模板、计算规则和判定规则。",
+        "categories": categories,
+        "calculation_rules": calculation_rules,
+        "selected_rule": selected_rule,
+        "available_fields": selected_rule.get("fields") or formula_fields,
+        "formula_functions": ["MAX", "MIN", "AVERAGE", "ROUND", "ABS", "SUM", "COUNT"],
+        "test_inputs": [
+            {"key": "C", "value": "1508"},
+            {"key": "TC", "value": "1513"},
+            {"key": "T", "value": "1520"},
+            {"key": "BC", "value": "1514"},
+            {"key": "B", "value": "1522"},
+            {"key": "LC", "value": "1511"},
+            {"key": "L", "value": "1519"},
+            {"key": "RC", "value": "1511"},
+            {"key": "R", "value": "1520"},
+        ],
+        "trend_configs": trend_configs[:6],
+        "summary": {
+            "machine_count": len(machines),
+            "project_count": len(projects),
+            "template_count": len(field_templates),
+        },
+    }
+
+
+def submit_condition_object(machine_code: str, sheet_code: str, rows: list[dict]) -> str:
+    if rows:
+        for key in ("target", "uv_type", "equipment", "data_type", "recipe", "model"):
+            value = rows[0].get(key)
+            if value not in (None, ""):
+                return str(value)
+    targets = page_config(machine_code, sheet_code).get("targets") or []
+    if targets:
+        return str(targets[0])
+    return "默认条件"
+
+
+def recent_record_columns(columns: list[dict]) -> list[dict]:
+    keys = ["date", "recipe", "target", "uv_type", "equipment", "data_type"]
+    selected = [col for key in keys for col in columns if col.get("key") == key]
+    numeric = [col for col in columns if col.get("type") in {"calculated", "percentage", "number"} and col.get("key") not in {c.get("key") for c in selected}]
+    selected.extend(numeric[:2])
+    if not any(col.get("key") == "remark" for col in selected):
+        selected.extend([col for col in columns if col.get("key") == "remark"])
+    return selected[:5]
+
+
+def submit_reference_rules(config: dict, columns: list[dict], numeric_columns: list[dict], field_count: int) -> list[dict]:
+    rules = [
+        {"label": "字段模板", "value": f"{config.get('label', '默认')} 字段模板"},
+        {"label": "字段数量", "value": str(field_count)},
+        {
+            "label": "必填字段",
+            "value": str(
+                len(
+                    [
+                        col
+                        for col in columns
+                        if col.get("key") != "remark" and (col.get("system") or col.get("unique"))
+                    ]
+                )
+            ),
+        },
+    ]
+    calculated_count = len([col for col in columns if col.get("type") == "calculated"])
+    if calculated_count:
+        rules.append({"label": "自动计算", "value": str(calculated_count)})
+    targets = config.get("targets") or []
+    if targets:
+        rules.insert(1, {"label": "参考条件", "value": ", ".join(str(item) for item in targets[:4])})
+    formula_columns = [col for col in columns if col.get("type") == "calculated" and col.get("formula")]
+    if formula_columns:
+        rules.append({"label": "计算规则", "value": ", ".join(col.get("label", col["key"]) for col in formula_columns[:3])})
+    elif calculated_count and any(str(col.get("key", "")).lower() == "uni" for col in numeric_columns):
+        rules.append({"label": "Uni", "value": "待配置自动计算"})
+    return rules
+
+
 def metric_tabs(machine_code: str, sheet_code: str) -> list[dict]:
     if machine_code == "mla150":
         return [
