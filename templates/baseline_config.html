@@ -148,28 +148,35 @@
             <input class="bc-search" type="search" placeholder="搜索规则 / 模板 / 输出字段" aria-label="搜索规则 / 模板 / 输出字段">
           </div>
           <div class="bc-template-list">
-            <button class="bc-template-item is-active" type="button"><span><strong>CD Uni 计算</strong><em>CD九点测量 v1 / 输出 Uni</em></span><i>active</i></button>
-            <button class="bc-template-item" type="button"><span><strong>胶厚 Avg 计算</strong><em>胶厚五点测量 v1 / 输出 Avg</em></span><i>active</i></button>
-            <button class="bc-template-item" type="button"><span><strong>胶厚 Uni 计算</strong><em>胶厚五点测量 v1 / 输出 Uni</em></span><i>active</i></button>
-            <button class="bc-template-item" type="button"><span><strong>Laser Range 计算</strong><em>Laser监控模板 v1 / 输出 Range</em></span><i>draft</i></button>
+            {% for rule in page_data.calculation_rules[:10] %}
+              <button class="bc-template-item {% if loop.first %}is-active{% endif %}" type="button">
+                <span><strong>{{ rule.name }}</strong><em>{{ rule.template }} / 输出 {{ rule.output_field }}</em></span><i>{{ rule.status }}</i>
+              </button>
+            {% endfor %}
           </div>
           <div class="bc-template-pagination"><span>共 {{ page_data.calculation_rules|length }} 个｜每页 10 条</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
         </aside>
 
         <section class="bc-calc-detail">
           <header class="bc-detail-context">
-            <div><h2>CD Uni 计算</h2><p>适用模板：CD九点测量 v1｜输出字段 Uni｜状态 <span class="bc-tag">active</span></p></div>
-            <div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增规则（待接入）</button><button class="bc-button bc-button--weak" type="button" disabled>保存修改（待接入）</button></div>
+            <div><h2>{{ page_data.selected_rule.name }}</h2><p>适用模板：{{ page_data.selected_rule.template }}｜输出字段 {{ page_data.selected_rule.output_field }}｜状态 <span class="bc-tag">{{ page_data.selected_rule.status }}</span></p></div>
+            <div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增规则（待接入）</button><button class="bc-button bc-button--primary" type="button" id="bcSaveCalculationsButton">保存修改</button></div>
           </header>
           <section class="bc-calc-scroll">
             <section class="bc-calc-section">
-              <div class="bc-panel-title-row"><h3>规则基础信息</h3><span>只读预览，保存能力待接入</span></div>
-              <div class="bc-info-grid"><div><span>规则名称</span><strong>CD Uni 计算</strong></div><div><span>适用模板</span><strong>CD九点测量 v1</strong></div><div><span>输出字段</span><strong>Uni</strong></div><div><span>触发时机</span><strong>提交前自动计算</strong></div><div><span>状态</span><strong>active</strong></div></div>
+              <div class="bc-panel-title-row"><h3>规则基础信息</h3><span id="bcCalculationSaveStatus">保存到 calculations config</span></div>
+              <div class="bc-info-grid">
+                <div><span>规则名称</span><input class="bc-calc-input" name="calc_name" value="{{ page_data.selected_rule.name }}"></div>
+                <div><span>适用模板</span><strong>{{ page_data.selected_rule.template }}</strong></div>
+                <div><span>输出字段</span><input class="bc-calc-input" name="calc_output_field" value="{{ page_data.selected_rule.output_key }}"></div>
+                <div><span>触发时机</span><select class="bc-calc-input" name="calc_trigger"><option value="before_submit" {% if page_data.selected_rule.trigger == 'before_submit' %}selected{% endif %}>提交前自动计算</option><option value="before_import" {% if page_data.selected_rule.trigger == 'before_import' %}selected{% endif %}>导入确认前自动计算</option><option value="manual" {% if page_data.selected_rule.trigger == 'manual' %}selected{% endif %}>人工触发</option></select></div>
+                <div><span>状态</span><select class="bc-calc-input" name="calc_status"><option value="active" {% if page_data.selected_rule.status == 'active' %}selected{% endif %}>active</option><option value="draft" {% if page_data.selected_rule.status == 'draft' %}selected{% endif %}>draft</option><option value="disabled" {% if page_data.selected_rule.status == 'disabled' %}selected{% endif %}>disabled</option></select></div>
+              </div>
             </section>
             <section class="bc-calc-section">
               <div class="bc-panel-title-row"><h3>公式编辑</h3><span>公式语法类似 Excel，字段名区分大小写。</span></div>
-              <textarea class="bc-formula-editor" readonly>ROUND((MAX(C,TC,T,BC,B,LC,L,RC,R)-MIN(C,TC,T,BC,B,LC,L,RC,R))/AVERAGE(C,TC,T,BC,B,LC,L,RC,R)*100,2)</textarea>
-              <div class="bc-token-row">{% for token in ["C", "TC", "T", "BC", "B", "LC", "L", "RC", "R"] %}<span>{{ token }}</span>{% endfor %}</div>
+              <textarea class="bc-formula-editor" name="calc_formula" spellcheck="false">{{ page_data.selected_rule.formula }}</textarea>
+              <div class="bc-token-row">{% for token in page_data.available_fields %}<span>{{ token }}</span>{% endfor %}</div>
               <p class="bc-muted-line">可用函数：MAX / MIN / AVERAGE / ROUND / ABS / SUM / COUNT</p>
             </section>
             <section class="bc-calc-section">
@@ -194,25 +201,38 @@
         <aside class="bc-template-list-panel">
           <div class="bc-template-list-head"><h2>趋势展示配置</h2><input class="bc-search" type="search" placeholder="搜索配置 / 机台 / 项目 / 字段" aria-label="搜索配置 / 机台 / 项目 / 字段"></div>
           <div class="bc-template-list">
-            <button class="bc-template-item is-active" type="button"><span><strong>CD 趋势配置</strong><em>DWL66-1 / CD / Target 1500</em></span><i>1 图表</i></button>
-            <button class="bc-template-item" type="button"><span><strong>Intensity 趋势配置</strong><em>DWL66-1 / Intensity / Dose Monitor</em></span><i>1 图表</i></button>
-            <button class="bc-template-item" type="button"><span><strong>Overlay Range 趋势配置</strong><em>DWL66-2 / Overlay Range</em></span><i>1 图表</i></button>
-            <button class="bc-template-item" type="button"><span><strong>Particle Size 趋势配置</strong><em>Particle Size / Particle Size</em></span><i>1 图表</i></button>
-            {% for item in page_data.trend_configs[:6] %}<button class="bc-template-item" type="button"><span><strong>{{ item.name }}</strong><em>{{ item.scope }}</em></span><i>{{ item.metric_count }} 指标</i></button>{% endfor %}
+            {% for item in page_data.trend_configs[:10] %}
+              <button class="bc-template-item {% if page_data.selected_trend_config and item.machine_code == page_data.selected_trend_config.machine_code and item.sheet_code == page_data.selected_trend_config.sheet_code %}is-active{% endif %}" type="button" disabled>
+                <span><strong>{{ item.name }}</strong><em>{{ item.scope }}</em></span><i>{{ item.metric_count }} 指标</i>
+              </button>
+            {% endfor %}
           </div>
-          <div class="bc-template-pagination"><span>共 27 个｜每页 10 条</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
+          <div class="bc-template-pagination"><span>共 {{ page_data.trend_configs|length }} 个｜每页 10 条</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
         </aside>
 
+        {% set trend = page_data.selected_trend_config %}
+        {% set trend_config = trend.config if trend else {} %}
         <section class="bc-trend-detail">
-          <header class="bc-detail-context"><div><h2>CD 趋势配置</h2><p>适用项目：DWL66-1 / CD / Target 1500｜图表 1｜状态 <span class="bc-tag">active</span></p></div><div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增图表</button><button class="bc-button bc-button--weak" type="button" disabled>保存配置</button><button class="bc-button bc-button--weak" type="button" disabled>预览趋势</button></div></header>
+          <header class="bc-detail-context">
+            <div><h2>{{ trend.name if trend else '趋势配置' }}</h2><p>适用项目：{{ trend.scope if trend else '-' }}｜图表 {{ trend.chart_count if trend else 0 }}｜状态 <span class="bc-tag">{{ trend.status if trend else 'active' }}</span></p></div>
+            <div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增图表</button><button class="bc-button bc-button--primary" id="bcSaveTrendButton" type="button">保存配置</button><button class="bc-button bc-button--weak" type="button" disabled>预览趋势</button></div>
+          </header>
           <section class="bc-trend-config-section">
-            <div class="bc-table-wrap"><table class="bc-field-table bc-trend-config-table"><thead><tr><th>配置项</th><th>当前值</th><th>状态</th><th>说明</th></tr></thead><tbody><tr><td>X 轴</td><td>趋势时间基准</td><td><span class="bc-tag">enabled</span></td><td>以记录日期作为趋势横轴</td></tr><tr><td>Y 轴</td><td>趋势数值字段</td><td><span class="bc-tag">enabled</span></td><td>使用当前选中关键指标绘制趋势</td></tr><tr><td>分组字段</td><td>用于区分曲线</td><td><span class="bc-tag">enabled</span></td><td>按 Recipe / 型号等字段区分曲线</td></tr><tr><td>规格线</td><td>显示上下限</td><td><span class="bc-tag">enabled</span></td><td>显示当前 Baseline 项目的上下限</td></tr><tr><td>异常点</td><td>根据判定规则标记</td><td><span class="bc-tag">enabled</span></td><td>异常点使用警示色标记</td></tr><tr><td>显示数据标签</td><td>否</td><td><span class="bc-type-tag">disabled</span></td><td>默认不显示点位数值标签</td></tr><tr><td>显示明细表</td><td>是</td><td><span class="bc-tag">enabled</span></td><td>趋势图下方显示历史记录</td></tr><tr><td>明细字段</td><td><code>Date, Recipe, CD, Remark</code></td><td><span class="bc-tag">enabled</span></td><td>跟随字段模板配置</td></tr></tbody></table></div>
+            <div class="bc-table-wrap"><table class="bc-field-table bc-trend-config-table"><thead><tr><th>配置项</th><th>当前值</th><th>状态</th><th>说明</th></tr></thead><tbody>
+              <tr><td>默认指标</td><td><select class="bc-calc-input" name="trend_default_metric">{% for metric in trend.metrics %}<option value="{{ metric.key }}" {% if metric.key == trend_config.default_metric %}selected{% endif %}>{{ metric.label }}</option>{% endfor %}</select></td><td><span class="bc-tag">enabled</span></td><td>趋势页默认选中的关键指标</td></tr>
+              <tr><td>可选指标</td><td><input class="bc-calc-input" name="trend_selectable_metrics" value="{{ (trend_config.selectable_metrics or [])|join(', ') }}"></td><td><span class="bc-tag">enabled</span></td><td>逗号分隔字段编码</td></tr>
+              <tr><td>X 轴</td><td><select class="bc-calc-input" name="trend_x_axis_field">{% for field in trend.fields %}<option value="{{ field.key }}" {% if field.key == trend_config.x_axis_field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></td><td><span class="bc-tag">enabled</span></td><td>趋势时间或横轴字段</td></tr>
+              <tr><td>分组字段</td><td><select class="bc-calc-input" name="trend_group_field"><option value="">不分组</option>{% for field in trend.fields %}<option value="{{ field.key }}" {% if field.key == trend_config.group_field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></td><td><span class="bc-tag">enabled</span></td><td>用于后续多曲线分组</td></tr>
+              <tr><td>规格线</td><td><label class="bc-inline-check"><input type="checkbox" name="trend_show_spec_lines" {% if trend_config.show_spec_lines %}checked{% endif %}> 显示上下限</label></td><td><span class="bc-tag">enabled</span></td><td>趋势图显示上下限或目标线</td></tr>
+              <tr><td>异常点</td><td><label class="bc-inline-check"><input type="checkbox" name="trend_show_abnormal_points" {% if trend_config.show_abnormal_points %}checked{% endif %}> 根据规则标记</label></td><td><span class="bc-tag">enabled</span></td><td>异常点使用警示色标记</td></tr>
+              <tr><td>备注筛选</td><td><label class="bc-inline-check"><input type="checkbox" name="trend_show_remark_filter" {% if trend_config.show_remark_filter %}checked{% endif %}> 显示仅看有备注</label></td><td><span class="bc-tag">enabled</span></td><td>控制趋势查看页备注筛选项</td></tr>
+              <tr><td>明细字段</td><td><input class="bc-calc-input" name="trend_history_table_columns" value="{{ (trend_config.history_table_columns or [])|join(', ') }}"></td><td><span class="bc-tag">enabled</span></td><td>逗号分隔字段编码</td></tr>
+            </tbody></table></div>
             <div class="bc-trend-preview"><div class="bc-panel-title-row"><h3>趋势页预览</h3><span>ECharts 容器占位</span></div><div class="bc-chart-placeholder">ECharts line chart preview area</div></div>
           </section>
-          <div class="bc-import-note"><p>当前配置将影响趋势查看页的图表字段、规格线、异常点和明细表显示。</p><button class="bc-button" type="button" disabled>预览趋势</button></div>
+          <div class="bc-import-note"><p>当前配置将影响趋势查看页的图表字段、规格线、异常点、备注筛选和明细表显示。</p><span id="bcTrendSaveStatus" class="bc-save-status"></span><button class="bc-button" type="button" disabled>预览趋势</button></div>
         </section>
       </section>
-
       <section class="bc-workspace-view" data-view="placeholder">
         <div class="bc-compact-state" data-placeholder-view>
           <header><div><h2 id="bcPlaceholderTitle">配置预览</h2><p id="bcPlaceholderDesc">该分类当前作为低频配置入口，后续接入保存、校验和批量维护流程。</p></div><button class="bc-button bc-button--weak" type="button" disabled>维护</button></header>
@@ -228,7 +248,11 @@
     machineCode: {{ (selected_template.machine_code if selected_template else "") | tojson }},
     sheetCode: {{ (selected_template.sheet_code if selected_template else "") | tojson }},
     deletedColumns: {{ (page_data.deleted_columns or []) | tojson }},
-    saveColumnsUrl: {{ ("/baseline/api/" ~ selected_template.machine_code ~ "/" ~ selected_template.sheet_code ~ "/config/columns" if selected_template else "") | tojson }}
+    saveColumnsUrl: {{ ("/baseline/api/" ~ selected_template.machine_code ~ "/" ~ selected_template.sheet_code ~ "/config/columns" if selected_template else "") | tojson }},
+    calculationRule: {{ page_data.selected_rule | tojson }},
+    saveCalculationsUrl: {{ (page_data.selected_rule.save_url or "") | tojson }},
+    trendDisplay: {{ (page_data.selected_trend_config.config if page_data.selected_trend_config else {}) | tojson }},
+    saveTrendDisplayUrl: {{ (page_data.selected_trend_config.save_url if page_data.selected_trend_config else "") | tojson }}
   };
 </script>
 {% endblock %}
@@ -263,6 +287,10 @@
 
     const saveButton = document.getElementById("bcSaveColumnsButton");
     const statusNode = document.getElementById("bcSaveStatus");
+    const saveCalcButton = document.getElementById("bcSaveCalculationsButton");
+    const calcStatusNode = document.getElementById("bcCalculationSaveStatus");
+    const saveTrendButton = document.getElementById("bcSaveTrendButton");
+    const trendStatusNode = document.getElementById("bcTrendSaveStatus");
     const config = window.BASELINE_CONFIG_DATA || {};
     const allowedTypes = new Set(["date", "text", "number", "percentage", "select", "calculated"]);
     const allowedSources = new Set(["manual", "system", "calculated"]);
@@ -275,6 +303,18 @@
       if (!statusNode) return;
       statusNode.textContent = message;
       statusNode.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function setCalcStatus(message, isError) {
+      if (!calcStatusNode) return;
+      calcStatusNode.textContent = message;
+      calcStatusNode.classList.toggle("is-error", Boolean(isError));
+    }
+
+    function setTrendStatus(message, isError) {
+      if (!trendStatusNode) return;
+      trendStatusNode.textContent = message;
+      trendStatusNode.classList.toggle("is-error", Boolean(isError));
     }
 
     function collectColumns() {
@@ -343,6 +383,73 @@
         setStatus(error.message || "保存失败", true);
       } finally {
         saveButton.disabled = false;
+      }
+    });
+
+    saveCalcButton?.addEventListener("click", async () => {
+      if (!config.saveCalculationsUrl || !config.calculationRule) return;
+      saveCalcButton.disabled = true;
+      setCalcStatus("正在保存计算规则...", false);
+      try {
+        const rule = {
+          id: config.calculationRule.id || "calculation_rule",
+          name: document.querySelector('[name="calc_name"]')?.value.trim() || "",
+          template_key: config.calculationRule.template_key || `${config.calculationRule.machine_code}/${config.calculationRule.sheet_code}`,
+          output_field: document.querySelector('[name="calc_output_field"]')?.value.trim() || "",
+          formula: document.querySelector('[name="calc_formula"]')?.value.trim() || "",
+          trigger: document.querySelector('[name="calc_trigger"]')?.value || "before_submit",
+          status: document.querySelector('[name="calc_status"]')?.value || "draft"
+        };
+        const response = await fetch(config.saveCalculationsUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rules: [rule] })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) {
+          throw new Error(result.error || "保存失败");
+        }
+        config.calculationRule = { ...config.calculationRule, ...rule };
+        setCalcStatus("计算规则已保存。刷新页面后仍会保留当前配置。", false);
+      } catch (error) {
+        setCalcStatus(error.message || "保存失败", true);
+      } finally {
+        saveCalcButton.disabled = false;
+      }
+    });
+
+    saveTrendButton?.addEventListener("click", async () => {
+      if (!config.saveTrendDisplayUrl) return;
+      saveTrendButton.disabled = true;
+      setTrendStatus("正在保存趋势展示配置...", false);
+      try {
+        const payload = {
+          default_metric: document.querySelector('[name="trend_default_metric"]')?.value || "",
+          selectable_metrics: (document.querySelector('[name="trend_selectable_metrics"]')?.value || "")
+            .split(",").map((item) => item.trim()).filter(Boolean),
+          x_axis_field: document.querySelector('[name="trend_x_axis_field"]')?.value || "",
+          group_field: document.querySelector('[name="trend_group_field"]')?.value || "",
+          show_spec_lines: Boolean(document.querySelector('[name="trend_show_spec_lines"]')?.checked),
+          show_abnormal_points: Boolean(document.querySelector('[name="trend_show_abnormal_points"]')?.checked),
+          show_remark_filter: Boolean(document.querySelector('[name="trend_show_remark_filter"]')?.checked),
+          history_table_columns: (document.querySelector('[name="trend_history_table_columns"]')?.value || "")
+            .split(",").map((item) => item.trim()).filter(Boolean)
+        };
+        const response = await fetch(config.saveTrendDisplayUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) {
+          throw new Error(result.error || "保存失败");
+        }
+        config.trendDisplay = result.config || payload;
+        setTrendStatus("趋势展示配置已保存。刷新趋势页后会按当前配置渲染。", false);
+      } catch (error) {
+        setTrendStatus(error.message || "保存失败", true);
+      } finally {
+        saveTrendButton.disabled = false;
       }
     });
   })();

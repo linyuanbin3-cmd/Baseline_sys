@@ -28,6 +28,8 @@ FORMULA_FUNCTIONS = {
     "COUNT": lambda values: len(values),
     "AVERAGE": lambda values: sum(values) / len(values),
     "AVG": lambda values: sum(values) / len(values),
+    "ROUND": lambda values: round(values[0], int(values[1]) if len(values) > 1 else 0),
+    "ABS": lambda values: abs(values[0]),
     "RANGE": lambda values: max(values) - min(values),
 }
 
@@ -527,7 +529,61 @@ def default_config(machine_code: str, sheet_code: str, config_type: str) -> dict
         }
     if config_type == "tabs":
         return {"tabs": default_view_tabs(machine_code, sheet_code)}
+    if config_type == "calculations":
+        return {"rules": default_calculation_rules(machine_code, sheet_code)}
+    if config_type == "trend_display":
+        return default_trend_display_config(machine_code, sheet_code)
     return {}
+
+
+def default_trend_display_config(machine_code: str, sheet_code: str) -> dict:
+    columns = all_columns(machine_code, sheet_code, {"columns": base_columns(machine_code, sheet_code)})
+    numeric_columns = [col for col in columns if col.get("type") in {"number", "percentage", "calculated"}]
+    charts = default_chart_configs(machine_code, sheet_code)
+    first_chart = charts[0] if charts else {}
+    default_metric = clean_text(first_chart.get("y_field")) or (numeric_columns[0]["key"] if numeric_columns else "")
+    selectable_metrics = []
+    for key in [default_metric, *[col["key"] for col in numeric_columns]]:
+        if key and key not in selectable_metrics:
+            selectable_metrics.append(key)
+    column_keys = [col["key"] for col in columns]
+    base_history = [
+        key
+        for key in ["date", "recipe", "target", "model", default_metric, "remark"]
+        if key and key in column_keys
+    ]
+    if not base_history:
+        base_history = column_keys[:5]
+    return {
+        "default_metric": default_metric,
+        "selectable_metrics": selectable_metrics,
+        "x_axis_field": "date" if "date" in column_keys else column_keys[0] if column_keys else "",
+        "group_field": "recipe" if "recipe" in column_keys else "target" if "target" in column_keys else "",
+        "show_spec_lines": True,
+        "show_abnormal_points": True,
+        "show_remark_filter": True,
+        "history_table_columns": base_history,
+    }
+
+
+def default_calculation_rules(machine_code: str, sheet_code: str) -> list[dict]:
+    columns = base_columns(machine_code, sheet_code)
+    rules = []
+    for col in columns:
+        if col.get("type") == "calculated" or col.get("source") == "calculated" or col.get("formula"):
+            output_field = col.get("key")
+            rules.append(
+                {
+                    "id": f"{machine_code}_{sheet_code}_{output_field}".replace("-", "_"),
+                    "name": f"{col.get('label') or output_field} 计算",
+                    "template_key": f"{machine_code}/{sheet_code}",
+                    "output_field": output_field,
+                    "formula": normalize_formula_functions(col.get("formula") or ""),
+                    "trigger": "before_submit",
+                    "status": "active" if col.get("formula") else "draft",
+                }
+            )
+    return rules
 
 
 def default_view_tabs(machine_code: str, sheet_code: str) -> list[dict]:
@@ -671,6 +727,10 @@ def is_stale_page_config(machine_code: str, sheet_code: str, config_type: str, c
 
 def create_record(machine_code: str, sheet_code: str, payload: dict, commit: bool = True) -> BaselineRecord:
     machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    calculation = apply_calculation_rules(machine_code, sheet_code, payload)
+    if not calculation.ok:
+        raise ValueError(calculation.error)
+    payload = {**payload, **calculation.data.get("values", {})}
     parsed_date = parse_date(payload.get("date") or payload.get("record_date"))
     recipe = clean_text(payload.get("recipe"))
     remark = clean_text(payload.get("remark"))
@@ -699,6 +759,98 @@ def create_record(machine_code: str, sheet_code: str, payload: dict, commit: boo
     if commit:
         db.session.commit()
     return record
+
+
+def create_import_record(machine_code: str, sheet_code: str, payload: dict, columns: list[dict], commit: bool = True) -> BaselineRecord:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    payload = clean_importable_payload(payload, columns)
+    calculation = apply_calculation_rules(machine_code, sheet_code, payload)
+    if not calculation.ok:
+        raise ValueError(calculation.error)
+    payload = {**payload, **calculation.data.get("values", {})}
+    parsed_date = parse_date(payload.get("date") or payload.get("record_date"))
+    recipe = clean_text(payload.get("recipe"))
+    remark = clean_text(payload.get("remark"))
+    data = {}
+    for col in columns:
+        key = col["key"]
+        if key in {"date", "record_date", "recipe", "remark"}:
+            continue
+        if not import_field_editable(col) and key not in payload:
+            continue
+        value = payload.get(key)
+        if clean_text(value) == "":
+            data[key] = ""
+        elif col.get("type") in {"number", "percentage"}:
+            data[key] = parse_number(value, key)
+        else:
+            data[key] = clean_text(value)
+
+    record = BaselineRecord(
+        machine_code=machine_code,
+        sheet_code=sheet_code,
+        record_date=parsed_date,
+        recipe=recipe,
+        remark=remark,
+        data_json=json.dumps(data, ensure_ascii=False),
+    )
+    db.session.add(record)
+    if commit:
+        db.session.commit()
+    return record
+
+
+def apply_calculation_rules(machine_code: str, sheet_code: str, payload: dict) -> ServiceResult:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    config = get_page_config(machine_code, sheet_code, "calculations")
+    rules = [rule for rule in (config.get("rules") or []) if rule.get("status") == "active"]
+    if not rules:
+        return ServiceResult(True, {"values": {}, "warnings": []})
+
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    by_key = {col["key"]: col for col in columns}
+    row = calculation_context_from_payload(payload, columns)
+    values = {}
+    warnings = []
+    for rule in rules:
+        output_field = clean_text(rule.get("output_field")).lower()
+        formula = normalize_formula_functions(clean_text(rule.get("formula")))
+        if not output_field or not formula:
+            continue
+        if output_field not in by_key:
+            warnings.append(f"计算规则输出字段不存在: {output_field}")
+            continue
+        dependencies = formula_dependencies(formula)
+        missing = [dep for dep in dependencies if dep not in row or clean_text(row.get(dep)) == ""]
+        if missing:
+            return ServiceResult(False, error=f"Calculation dependencies missing for {output_field}: {', '.join(missing)}")
+        try:
+            result = safe_formula_eval(formula, row)
+        except Exception as exc:
+            return ServiceResult(False, error=f"Calculation failed for {output_field}: {exc}")
+        output_type = by_key[output_field].get("type")
+        result_value = round(result, 6)
+        values[output_field] = result_value
+        row[output_field] = result_value
+        if output_type not in {"number", "percentage", "calculated"}:
+            values[output_field] = str(result_value)
+    return ServiceResult(True, {"values": values, "warnings": warnings})
+
+
+def calculation_context_from_payload(payload: dict, columns: list[dict]) -> dict:
+    context = {}
+    for col in columns:
+        key = col["key"]
+        if key in {"date", "record_date", "recipe", "remark"}:
+            continue
+        value = payload.get(key)
+        if clean_text(value) == "":
+            continue
+        if col.get("type") in {"number", "percentage", "calculated"} or _looks_numeric(value):
+            context[key] = parse_number(value, key)
+        else:
+            context[key] = clean_text(value)
+    return context
 
 
 def update_record(record: BaselineRecord, machine_code: str, sheet_code: str, payload: dict) -> None:
@@ -904,7 +1056,16 @@ def build_submit_page_data(machine_code: str, sheet_code: str) -> dict:
 def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
     page_data = build_page_data(machine_code, sheet_code)
     rows = page_data.get("rows") or []
-    columns = page_data.get("table_columns") or []
+    all_page_columns = page_data.get("all_columns") or page_data.get("table_columns") or []
+    column_lookup = column_by_key(all_page_columns)
+    trend_display = get_page_config(machine_code, sheet_code, "trend_display")
+    trend_validation = validate_trend_display_config(machine_code, sheet_code, trend_display)
+    trend_display = trend_validation.data if trend_validation.ok else default_trend_display_config(machine_code, sheet_code)
+    columns = [
+        column_lookup[key]
+        for key in trend_display.get("history_table_columns", [])
+        if key in column_lookup
+    ] or page_data.get("table_columns") or []
     charts = page_data.get("charts") or []
     latest = rows[0] if rows else {}
     abnormal_count = len(
@@ -920,18 +1081,49 @@ def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
         if values:
             recipe_options = [{"value": value, "label": value} for value in values]
             break
-    metric_options = [
-        {"value": chart.get("id"), "label": chart.get("title") or chart.get("series_name") or chart.get("id")}
+
+    metric_options = []
+    selectable_metrics = trend_display.get("selectable_metrics") or []
+    for key in selectable_metrics:
+        col = column_lookup.get(key)
+        if col:
+            metric_options.append({"value": key, "label": col.get("label") or key})
+    if not metric_options:
+        metric_options = [
+            {"value": col.get("key"), "label": col.get("label") or col.get("key")}
+            for col in all_page_columns
+            if col.get("type") in {"number", "percentage", "calculated"}
+        ]
+    default_metric = trend_display.get("default_metric") or (metric_options[0]["value"] if metric_options else "")
+    chart_y_fields = {str(chart.get("y_field")) for chart in charts if chart.get("y_field")}
+    configured_charts = [
+        {
+            **chart,
+            "id": chart.get("y_field") or chart.get("id"),
+            "show_spec_lines": trend_display.get("show_spec_lines", True),
+            "show_abnormal_points": trend_display.get("show_abnormal_points", True),
+        }
         for chart in charts
-        if chart.get("id")
+        if not selectable_metrics or chart.get("y_field") in selectable_metrics
     ]
-    metric_values = {str(option["value"]) for option in metric_options}
-    metric_options.extend(
-        {"value": col.get("key"), "label": col.get("label") or col.get("key")}
-        for col in columns
-        if col.get("type") in {"number", "percentage", "calculated"}
-        and str(col.get("key")) not in metric_values
-    )
+    for option in metric_options:
+        if option["value"] not in chart_y_fields:
+            col = column_lookup.get(option["value"])
+            if col:
+                configured_charts.append(
+                    {
+                        "id": option["value"],
+                        "title": f"{option['label']} Trend",
+                        "series_name": option["label"],
+                        "x_field": trend_display.get("x_axis_field") or "date",
+                        "y_field": option["value"],
+                        "format": "percentage" if col.get("type") == "percentage" else "decimal",
+                        "decimals": 2,
+                        "enabled": True,
+                        "show_spec_lines": trend_display.get("show_spec_lines", True),
+                        "show_abnormal_points": trend_display.get("show_abnormal_points", True),
+                    }
+                )
 
     page_data.update(
         {
@@ -949,16 +1141,20 @@ def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
             "api_data_url": f"/baseline/api/{machine_code}/{sheet_code}/data",
             "export_url": f"/baseline/api/{machine_code}/{sheet_code}/export",
             "metric_options": metric_options,
+            "default_metric": default_metric,
             "recipe_options": recipe_options,
             "status_options": [
                 {"value": "正常", "label": "正常"},
                 {"value": "待更新", "label": "待更新"},
                 {"value": "异常", "label": "异常"},
             ],
+            "charts": configured_charts,
+            "table_columns": columns,
+            "trend_display": trend_display,
+            "show_remark_filter": trend_display.get("show_remark_filter", True),
         }
     )
     return page_data
-
 
 def build_import_page_data(machine_code: str, sheet_code: str, preview: dict | None = None, result: dict | None = None, error: str = "") -> dict:
     machine_code, sheet_code = normalize_page(machine_code, sheet_code)
@@ -1010,7 +1206,12 @@ def build_baseline_config_workspace_data() -> dict:
             columns_config = get_page_config(machine_code, sheet_code, "columns")
             charts_config = get_page_config(machine_code, sheet_code, "charts")
             columns = all_columns(machine_code, sheet_code, columns_config)
+            trend_display_config = get_page_config(machine_code, sheet_code, "trend_display")
+            trend_validation = validate_trend_display_config(machine_code, sheet_code, trend_display_config)
+            trend_display_config = trend_validation.data if trend_validation.ok else default_trend_display_config(machine_code, sheet_code)
+            calculations_config = get_page_config(machine_code, sheet_code, "calculations")
             calculated_columns = [col for col in columns if col.get("type") == "calculated"]
+            config_rules = calculation_rule_items(machine_code, sheet_code, calculations_config, columns, sheet.get("label", sheet_code))
             projects.append(
                 {
                     "machine_code": machine_code,
@@ -1039,25 +1240,29 @@ def build_baseline_config_workspace_data() -> dict:
             )
             trend_configs.append(
                 {
-                    "name": f"{module.get('module_label', machine_code)} / {sheet.get('label', sheet_code)}",
-                    "default_metric": (charts_config.get("charts") or [{}])[0].get("title", "未配置"),
-                    "metric_count": len(charts_config.get("charts") or []),
-                    "table_columns": len([col for col in columns if col.get("visible", True)]),
+                    "name": f"{sheet.get('label', sheet_code)} 趋势配置",
+                    "scope": f"{module.get('module_label', machine_code)} / {sheet.get('label', sheet_code)}",
+                    "machine_code": machine_code,
+                    "sheet_code": sheet_code,
+                    "status": "active",
+                    "default_metric": trend_display_config.get("default_metric") or "",
+                    "metric_count": len(trend_display_config.get("selectable_metrics") or []),
+                    "chart_count": len(charts_config.get("charts") or []),
+                    "table_columns": len(trend_display_config.get("history_table_columns") or []),
+                    "config": trend_display_config,
+                    "fields": [
+                        {"key": col["key"], "label": col.get("label") or col["key"], "type": col.get("type") or "text"}
+                        for col in columns
+                    ],
+                    "metrics": [
+                        {"key": col["key"], "label": col.get("label") or col["key"]}
+                        for col in columns
+                        if col.get("type") in {"number", "percentage", "calculated"}
+                    ],
+                    "save_url": f"/baseline/api/{machine_code}/{sheet_code}/config/trend-display",
                 }
             )
-            for col in calculated_columns:
-                calculation_rules.append(
-                    {
-                        "name": f"{col.get('label', col.get('key'))} 计算",
-                        "template": f"{sheet.get('label', sheet_code)} 字段模板",
-                        "output_field": col.get("label") or col.get("key"),
-                        "output_key": col.get("key"),
-                        "trigger": "提交前自动计算",
-                        "status": "active",
-                        "formula": col.get("formula") or "",
-                        "fields": [item.get("label") or item.get("key") for item in columns if item.get("type") in {"number", "percentage"}][:12],
-                    }
-                )
+            calculation_rules.extend(config_rules)
 
     if not calculation_rules:
         calculation_rules = [
@@ -1076,6 +1281,14 @@ def build_baseline_config_workspace_data() -> dict:
 
     selected_rule = calculation_rules[0]
     selected_template = field_templates[0] if field_templates else None
+    selected_trend_config = next(
+        (
+            item
+            for item in trend_configs
+            if item.get("machine_code") == "dwl66-1" and item.get("sheet_code") == "cd"
+        ),
+        trend_configs[0] if trend_configs else None,
+    )
     categories = [
         {"key": "machines", "label": "机台配置", "count": len(machines)},
         {"key": "projects", "label": "Baseline 项目", "count": len(projects)},
@@ -1095,6 +1308,7 @@ def build_baseline_config_workspace_data() -> dict:
         "selected_rule": selected_rule,
         "field_templates": field_templates,
         "selected_template": selected_template,
+        "selected_trend_config": selected_trend_config,
         "available_fields": selected_rule.get("fields") or formula_fields,
         "formula_functions": ["MAX", "MIN", "AVERAGE", "ROUND", "ABS", "SUM", "COUNT"],
         "test_inputs": [
@@ -1108,13 +1322,58 @@ def build_baseline_config_workspace_data() -> dict:
             {"key": "RC", "value": "1511"},
             {"key": "R", "value": "1520"},
         ],
-        "trend_configs": trend_configs[:6],
+        "trend_configs": trend_configs,
         "summary": {
             "machine_count": len(machines),
             "project_count": len(projects),
             "template_count": len(field_templates),
         },
     }
+
+
+def calculation_rule_items(machine_code: str, sheet_code: str, config: dict, columns: list[dict], sheet_label: str) -> list[dict]:
+    rules = config.get("rules") or []
+    if not rules:
+        rules = default_calculation_rules(machine_code, sheet_code)
+    field_labels = {
+        str(col.get("key")): col.get("label") or col.get("key")
+        for col in columns
+    }
+    available_fields = [
+        col.get("key")
+        for col in columns
+        if col.get("type") in {"number", "percentage", "calculated"} and col.get("key")
+    ]
+    items = []
+    for rule in rules:
+        output_key = clean_text(rule.get("output_field"))
+        items.append(
+            {
+                "id": clean_text(rule.get("id")) or f"{machine_code}_{sheet_code}_{output_key}".replace("-", "_"),
+                "name": clean_text(rule.get("name")) or f"{field_labels.get(output_key, output_key)} 计算",
+                "template": f"{sheet_label} 字段模板",
+                "template_key": clean_text(rule.get("template_key")) or f"{machine_code}/{sheet_code}",
+                "machine_code": machine_code,
+                "sheet_code": sheet_code,
+                "output_field": field_labels.get(output_key, output_key),
+                "output_key": output_key,
+                "trigger": clean_text(rule.get("trigger")) or "before_submit",
+                "trigger_label": calculation_trigger_label(rule.get("trigger")),
+                "status": clean_text(rule.get("status")) or "draft",
+                "formula": normalize_formula_functions(clean_text(rule.get("formula"))),
+                "fields": available_fields,
+                "save_url": f"/baseline/api/{machine_code}/{sheet_code}/config/calculations",
+            }
+        )
+    return items
+
+
+def calculation_trigger_label(trigger: str | None) -> str:
+    return {
+        "before_submit": "提交前自动计算",
+        "before_import": "导入确认前自动计算",
+        "manual": "人工触发",
+    }.get(clean_text(trigger), "提交前自动计算")
 
 
 def field_template_fields(columns: list[dict]) -> list[dict]:
@@ -1167,25 +1426,25 @@ def import_template_headers(machine_code: str, sheet_code: str) -> list[str]:
     if any(col.get("key") == "recipe" for col in columns):
         add_header("Recipe / 型号")
     for col in columns:
-        key = col.get("key")
-        if key in {"date", "record_date", "recipe", "remark"}:
+        if not import_field_editable(col):
             continue
-        if col.get("type") == "calculated":
-            continue
-        if col.get("source") == "calculated":
-            continue
-        if col.get("importable") is False:
-            continue
-        if col.get("system") and not col.get("unique"):
-            continue
-        add_header(col.get("label") or key)
+        add_header(col.get("label") or col.get("key"))
     add_header("Remark")
     return headers
 
 
 def export_blank_import_template(machine_code: str, sheet_code: str) -> bytes:
     headers = import_template_headers(machine_code, sheet_code)
-    note = ["填写数据后再批量导入；自动计算字段不填写。"]
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    required_labels = ["Date"]
+    if any(col.get("key") == "recipe" and import_field_required(col) for col in columns):
+        required_labels.append("Recipe / 型号")
+    required_labels.extend(col.get("label") or col.get("key") for col in columns if import_field_editable(col) and import_field_required(col))
+    note = [
+        "填写数据后再批量导入；必填字段："
+        + "、".join(dict.fromkeys(required_labels))
+        + "；自动计算字段不填写；重复记录将跳过，不覆盖已有数据。"
+    ]
     note.extend([""] * max(0, len(headers) - 1))
     return write_xlsx([headers, note])
 
@@ -1479,6 +1738,14 @@ def visible_columns(machine_code: str, sheet_code: str, column_config: dict) -> 
 
 def numeric_column_keys(columns: list[dict]) -> set[str]:
     return {col["key"] for col in columns if col.get("type") in {"number", "percentage", "calculated"}}
+
+
+def column_label_lookup(columns: list[dict]) -> dict[str, str]:
+    return {col["key"]: col.get("label") or col["key"] for col in columns if col.get("key")}
+
+
+def column_by_key(columns: list[dict]) -> dict[str, dict]:
+    return {col["key"]: col for col in columns if col.get("key")}
 
 
 def apply_calculated_columns(rows: list[dict], columns: list[dict]) -> list[dict]:
@@ -1896,6 +2163,14 @@ def prepare_single_project_import(machine_code: str, sheet_code: str, filename: 
             errors = validate_single_project_import_row(machine_code, sheet_code, normalized, columns)
             duplicate = False
             if not errors:
+                normalized = clean_importable_payload(normalized, columns)
+                calculation = apply_calculation_rules(machine_code, sheet_code, normalized)
+                if calculation.ok:
+                    normalized.update(calculation.data.get("values", {}))
+                    warnings.extend(calculation.data.get("warnings", []))
+                else:
+                    errors.append(calculation.error)
+            if not errors:
                 key = single_project_duplicate_key(machine_code, sheet_code, normalized)
                 duplicate = key in seen or bool(existing_single_project_duplicate(machine_code, sheet_code, normalized))
                 seen.add(key)
@@ -1905,6 +2180,7 @@ def prepare_single_project_import(machine_code: str, sheet_code: str, filename: 
                     "source_row": source_index,
                     "row": normalized,
                     "status": status,
+                    "warnings": warnings,
                     "message": "; ".join(errors or warnings or (["重复记录，确认时跳过"] if duplicate else ["可导入"])),
                 }
             )
@@ -1922,6 +2198,8 @@ def prepare_single_project_import(machine_code: str, sheet_code: str, filename: 
             "importable_rows": len(importable_rows),
             "duplicate_rows": len([item for item in items if item["status"] == "duplicate"]),
             "error_rows": len([item for item in items if item["status"] == "error"]),
+            "warning_rows": len([item for item in items if item.get("warnings")]),
+            "warning_count": sum(len(item.get("warnings") or []) for item in items),
         }
         return ServiceResult(
             True,
@@ -1948,11 +2226,13 @@ def confirm_single_project_import(machine_code: str, sheet_code: str, token: str
     skipped_duplicates = 0
     skipped_errors = len([item for item in preview["items"] if item["status"] == "error"])
     try:
+        columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
         for row in preview["importable_rows"]:
+            row = clean_importable_payload(row, columns)
             if existing_single_project_duplicate(machine_code, sheet_code, row):
                 skipped_duplicates += 1
                 continue
-            create_record(machine_code, sheet_code, row, commit=False)
+            create_import_record(machine_code, sheet_code, row, columns, commit=False)
             written += 1
         db.session.commit()
     except Exception:
@@ -1977,11 +2257,16 @@ def import_preview_columns(machine_code: str, sheet_code: str) -> list[dict]:
         col
         for col in columns
         if col.get("key") not in {"date", "record_date", "recipe", "remark"}
-        and col.get("type") != "calculated"
-        and not (col.get("system") and not col.get("unique"))
+        and import_field_editable(col)
     ][:4]
+    calculated = [
+        {**col, "label": f"{col.get('label') or col.get('key')}（自动计算）"}
+        for col in columns
+        if col.get("key") not in {"date", "record_date", "recipe", "remark"}
+        and (col.get("type") == "calculated" or col.get("source") == "calculated")
+    ][:2]
     remark = [col for col in columns if col.get("key") == "remark"]
-    return (base + candidates + remark)[:7]
+    return (base + candidates + calculated + remark)[:8]
 
 
 def import_preview_rows(machine_code: str, sheet_code: str, items: list[dict]) -> list[dict]:
@@ -2017,11 +2302,7 @@ def missing_import_required_headers(machine_code: str, sheet_code: str, raw_rows
 
 def normalize_single_project_import_row(machine_code: str, sheet_code: str, raw_row: dict, columns: list[dict]) -> tuple[dict, list[str]]:
     labels = import_header_labels(machine_code, sheet_code, columns)
-    calculated_keys = {
-        col["key"]
-        for col in columns
-        if col.get("type") == "calculated" or col.get("source") == "calculated" or col.get("importable") is False
-    }
+    columns_by_key = {col["key"]: col for col in columns}
     normalized = {}
     warnings = []
     for key, value in raw_row.items():
@@ -2033,7 +2314,10 @@ def normalize_single_project_import_row(machine_code: str, sheet_code: str, raw_
             if clean_text(value):
                 warnings.append(f"未知列已忽略: {header}")
             continue
-        if mapped in calculated_keys:
+        col = columns_by_key.get(mapped)
+        if col and import_field_ignored(col):
+            if clean_text(value):
+                warnings.append(f"非导入字段已忽略: {header}")
             continue
         if mapped == "recipe" and header.lower() == "recipe / 型号":
             normalized[mapped] = value
@@ -2052,7 +2336,7 @@ def validate_single_project_import_row(machine_code: str, sheet_code: str, row: 
             row["date"] = parsed.isoformat() if parsed else ""
         for col in columns:
             key = col["key"]
-            if col.get("type") == "calculated" or col.get("source") == "calculated" or col.get("importable") is False:
+            if import_field_ignored(col):
                 row.pop(key, None)
                 continue
             value = row.get(key)
@@ -2094,6 +2378,27 @@ def import_field_required(col: dict) -> bool:
     if col.get("source") == "calculated" or col.get("importable") is False:
         return False
     return bool(col.get("required", col.get("unique") or (col.get("system") and key != "remark")))
+
+
+def import_field_ignored(col: dict) -> bool:
+    return bool(col.get("type") == "calculated" or col.get("source") == "calculated" or col.get("importable") is False)
+
+
+def import_field_editable(col: dict) -> bool:
+    key = col.get("key")
+    if key in {"date", "record_date", "recipe", "remark"}:
+        return False
+    if import_field_ignored(col):
+        return False
+    if col.get("system") and not col.get("importable"):
+        return False
+    return bool(col.get("importable", True))
+
+
+def clean_importable_payload(row: dict, columns: list[dict]) -> dict:
+    allowed = {"date", "record_date", "recipe", "remark"}
+    allowed.update(col["key"] for col in columns if import_field_editable(col))
+    return {key: value for key, value in row.items() if key in allowed}
 
 
 def import_empty_row(row: dict) -> bool:
@@ -2484,6 +2789,152 @@ def validate_column_config(machine_code: str, sheet_code: str, config: dict) -> 
                 except Exception as exc:
                     return ServiceResult(False, error=f"Invalid formula: {exc}")
     return ServiceResult(True, {"columns": columns, "deleted_columns": deleted_columns})
+
+
+def validate_calculation_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
+    rules = config.get("rules")
+    if not isinstance(rules, list):
+        return ServiceResult(False, error="Calculation config must include rules")
+    allowed_triggers = {"before_submit", "before_import", "manual"}
+    allowed_statuses = {"active", "draft", "disabled"}
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    field_keys = {col["key"] for col in columns}
+    field_labels = {str(col.get("label") or "").strip(): col["key"] for col in columns if col.get("label")}
+    seen_ids = set()
+    cleaned = []
+    for rule in rules:
+        rule_id = clean_text(rule.get("id"))
+        name = clean_text(rule.get("name"))
+        output_field = clean_text(rule.get("output_field")).lower()
+        formula = normalize_formula_functions(clean_text(rule.get("formula")))
+        trigger = clean_text(rule.get("trigger") or "before_submit")
+        status = clean_text(rule.get("status") or "draft")
+        template_key = clean_text(rule.get("template_key") or f"{machine_code}/{sheet_code}")
+        if not rule_id:
+            return ServiceResult(False, error="Calculation rule id is required")
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_-]*$", rule_id):
+            return ServiceResult(False, error="Calculation rule id is invalid")
+        if rule_id in seen_ids:
+            return ServiceResult(False, error="Calculation rule id must be unique")
+        seen_ids.add(rule_id)
+        if not name:
+            return ServiceResult(False, error="Calculation rule name is required")
+        if not output_field:
+            return ServiceResult(False, error="Calculation output field is required")
+        if output_field not in field_keys:
+            return ServiceResult(False, error=f"Unknown output field: {output_field}")
+        if not formula:
+            return ServiceResult(False, error="Calculation formula is required")
+        if trigger not in allowed_triggers:
+            return ServiceResult(False, error="Calculation trigger is invalid")
+        if status not in allowed_statuses:
+            return ServiceResult(False, error="Calculation status is invalid")
+        safety = validate_formula_syntax(formula)
+        if not safety.ok:
+            return safety
+        dependencies = formula_dependencies(formula)
+        unknown = sorted(dep for dep in dependencies if dep not in field_keys and dep not in field_labels)
+        if unknown:
+            return ServiceResult(False, error=f"Unknown formula field: {', '.join(unknown)}")
+        cleaned.append(
+            {
+                "id": rule_id,
+                "name": name,
+                "template_key": template_key,
+                "output_field": output_field,
+                "formula": formula,
+                "trigger": trigger,
+                "status": status,
+            }
+        )
+    return ServiceResult(True, {"rules": cleaned})
+
+
+def validate_trend_display_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    field_keys = {col["key"] for col in columns}
+    metric_keys = numeric_column_keys(columns)
+    default_config_data = default_trend_display_config(machine_code, sheet_code)
+
+    default_metric = clean_text(config.get("default_metric") or default_config_data.get("default_metric"))
+    selectable_metrics = config.get("selectable_metrics")
+    if isinstance(selectable_metrics, str):
+        selectable_metrics = [item.strip() for item in selectable_metrics.split(",") if item.strip()]
+    if not isinstance(selectable_metrics, list):
+        selectable_metrics = default_config_data.get("selectable_metrics") or []
+    selectable_metrics = [clean_text(item) for item in selectable_metrics if clean_text(item)]
+    selectable_metrics = list(dict.fromkeys(selectable_metrics))
+
+    if default_metric and default_metric not in metric_keys:
+        return ServiceResult(False, error=f"Unknown default metric: {default_metric}")
+    invalid_metrics = sorted(key for key in selectable_metrics if key not in metric_keys)
+    if invalid_metrics:
+        return ServiceResult(False, error=f"Unknown selectable metric: {', '.join(invalid_metrics)}")
+    if default_metric and default_metric not in selectable_metrics:
+        selectable_metrics.insert(0, default_metric)
+
+    x_axis_field = clean_text(config.get("x_axis_field") or default_config_data.get("x_axis_field"))
+    group_field = clean_text(config.get("group_field") or "")
+    if x_axis_field and x_axis_field not in field_keys:
+        return ServiceResult(False, error=f"Unknown x-axis field: {x_axis_field}")
+    if group_field and group_field not in field_keys:
+        return ServiceResult(False, error=f"Unknown group field: {group_field}")
+
+    history_columns = config.get("history_table_columns")
+    if isinstance(history_columns, str):
+        history_columns = [item.strip() for item in history_columns.split(",") if item.strip()]
+    if not isinstance(history_columns, list):
+        history_columns = default_config_data.get("history_table_columns") or []
+    history_columns = [clean_text(item) for item in history_columns if clean_text(item)]
+    history_columns = list(dict.fromkeys(history_columns))
+    invalid_columns = sorted(key for key in history_columns if key not in field_keys)
+    if invalid_columns:
+        return ServiceResult(False, error=f"Unknown history table column: {', '.join(invalid_columns)}")
+
+    return ServiceResult(
+        True,
+        {
+            "default_metric": default_metric,
+            "selectable_metrics": selectable_metrics,
+            "x_axis_field": x_axis_field,
+            "group_field": group_field,
+            "show_spec_lines": bool(config.get("show_spec_lines", True)),
+            "show_abnormal_points": bool(config.get("show_abnormal_points", True)),
+            "show_remark_filter": bool(config.get("show_remark_filter", True)),
+            "history_table_columns": history_columns,
+        },
+    )
+
+
+def validate_formula_syntax(formula: str) -> ServiceResult:
+    try:
+        tree = ast.parse(normalize_formula_functions(formula), mode="eval")
+    except SyntaxError:
+        return ServiceResult(False, error="Formula syntax is invalid")
+    allowed_nodes = (
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Call,
+        ast.Name,
+        ast.Load,
+        ast.Constant,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.UAdd,
+        ast.USub,
+    )
+    for node in ast.walk(tree):
+        if not isinstance(node, allowed_nodes):
+            return ServiceResult(False, error="Formula contains unsupported syntax")
+        if isinstance(node, ast.Call):
+            if not isinstance(node.func, ast.Name) or node.func.id.upper() not in FORMULA_FUNCTIONS:
+                return ServiceResult(False, error="Formula contains unsupported function")
+            if node.keywords:
+                return ServiceResult(False, error="Formula contains unsupported syntax")
+    return ServiceResult(True)
 
 
 def normalize_column_order(columns: list[dict]) -> list[dict]:

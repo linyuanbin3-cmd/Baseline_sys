@@ -33,7 +33,8 @@
 
   function selectedChart() {
     const charts = state.pageData.charts || [];
-    const configured = charts.find((chart) => String(chart.id) === String(els.metric?.value)) || charts[0];
+    const requested = String(els.metric?.value || state.pageData.default_metric || "");
+    const configured = charts.find((chart) => String(chart.id) === requested || String(chart.y_field) === requested) || charts[0];
     const fromConfigured = hydrateChartFromRows(configured);
     if (fromConfigured && fromConfigured.values.length) return fromConfigured;
 
@@ -59,7 +60,7 @@
     const rows = state.pageData.rows || [];
     const pairs = rows
       .map((row) => ({
-        date: String(row[chartData.x_field || "date"] || ""),
+        date: String(row[chartData.x_field || state.pageData.trend_display?.x_axis_field || "date"] || ""),
         value: row[key],
         remark: String(row.remark || ""),
       }))
@@ -76,7 +77,7 @@
     const rows = state.pageData.rows || [];
     const pairs = rows
       .map((row) => ({
-        date: String(row.date || ""),
+        date: String(row[state.pageData.trend_display?.x_axis_field || "date"] || ""),
         value: row[column.key],
         remark: String(row.remark || ""),
       }))
@@ -104,7 +105,7 @@
     return values.map((value, index) => {
       const numeric = Number(value);
       const remark = String(remarks[index] || "").trim();
-      const abnormal = Number.isFinite(numeric) && (
+      const abnormal = chartData?.show_abnormal_points !== false && Number.isFinite(numeric) && (
         (Number.isFinite(Number(max)) && numeric > Number(max)) ||
         (Number.isFinite(Number(min)) && numeric < Number(min))
       );
@@ -123,6 +124,7 @@
   }
 
   function markLines(chartData) {
+    if (chartData?.show_spec_lines === false) return [];
     const configured = Array.isArray(chartData?.mark_lines) ? chartData.mark_lines : [];
     if (configured.length) {
       return configured.map((line) => ({

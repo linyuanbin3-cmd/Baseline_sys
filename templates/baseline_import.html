@@ -37,6 +37,7 @@
     </form>
     <div class="bi-note">
       仅支持根据当前字段模板导出的 XLSX。预览不会写入数据；确认后只导入可导入且非重复的记录。
+      默认跳过重复记录，不覆盖已有数据。自动计算字段不会从文件导入。非导入字段会被忽略。
     </div>
     {% if page_data.error %}
       <div class="bi-alert bi-alert--error">{{ page_data.error }}</div>
@@ -54,6 +55,7 @@
         <div><span>可导入</span><strong>{{ page_data.preview.summary.importable_rows }}</strong></div>
         <div><span>重复</span><strong>{{ page_data.preview.summary.duplicate_rows }}</strong></div>
         <div><span>错误</span><strong>{{ page_data.preview.summary.error_rows }}</strong></div>
+        <div><span>警告</span><strong>{{ page_data.preview.summary.warning_count|default(0) }}</strong></div>
       </div>
       <div class="bi-table-wrap">
         <table class="bi-table">

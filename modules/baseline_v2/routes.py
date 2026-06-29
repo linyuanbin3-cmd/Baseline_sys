@@ -270,7 +270,7 @@ def baseline_v2_get_config(machine_code: str, sheet_code: str, config_type: str)
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
-    if config_type not in {"columns", "charts", "tabs"}:
+    if config_type not in {"columns", "charts", "tabs", "calculations", "trend_display"}:
         abort(404)
     return jsonify({"ok": True, "config": services.get_page_config(machine_code, sheet_code, config_type)})
 
@@ -287,6 +287,34 @@ def baseline_v2_save_columns(machine_code: str, sheet_code: str):
         return jsonify({"ok": False, "error": validation.error}), 400
     config = services.save_page_config(machine_code, sheet_code, "columns", validation.data)
     return jsonify({"ok": True, "config": config, "page_data": services.build_page_data(machine_code, sheet_code)})
+
+
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/calculations")
+def baseline_v2_save_calculations(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    payload = request.get_json(silent=True) or {}
+    validation = services.validate_calculation_config(machine_code, sheet_code, payload)
+    if not validation.ok:
+        return jsonify({"ok": False, "error": validation.error}), 400
+    config = services.save_page_config(machine_code, sheet_code, "calculations", validation.data)
+    return jsonify({"ok": True, "config": config})
+
+
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/trend-display")
+def baseline_v2_save_trend_display(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    payload = request.get_json(silent=True) or {}
+    validation = services.validate_trend_display_config(machine_code, sheet_code, payload)
+    if not validation.ok:
+        return jsonify({"ok": False, "error": validation.error}), 400
+    config = services.save_page_config(machine_code, sheet_code, "trend_display", validation.data)
+    return jsonify({"ok": True, "config": config})
 
 
 @baseline_v2_bp.delete("/baseline/api/<machine_code>/<sheet_code>/config/columns/<field_key>")

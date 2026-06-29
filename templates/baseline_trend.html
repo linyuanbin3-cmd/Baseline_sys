@@ -54,7 +54,7 @@
           <select id="trendRecipe">
             <option value="">全部</option>
             {% for item in page_data.recipe_options %}
-              <option value="{{ item.value }}">{{ item.label }}</option>
+              <option value="{{ item.value }}" {% if item.value == page_data.default_metric %}selected{% endif %}>{{ item.label }}</option>
             {% endfor %}
           </select>
         </label>
@@ -62,7 +62,7 @@
           <span>关键指标</span>
           <select id="trendMetric">
             {% for item in page_data.metric_options %}
-              <option value="{{ item.value }}">{{ item.label }}</option>
+              <option value="{{ item.value }}" {% if item.value == page_data.default_metric %}selected{% endif %}>{{ item.label }}</option>
             {% endfor %}
           </select>
         </label>
@@ -71,15 +71,16 @@
           <select id="trendStatus">
             <option value="">全部</option>
             {% for item in page_data.status_options %}
-              <option value="{{ item.value }}">{{ item.label }}</option>
+              <option value="{{ item.value }}" {% if item.value == page_data.default_metric %}selected{% endif %}>{{ item.label }}</option>
             {% endfor %}
           </select>
         </label>
-        <label class="trend-check">
-          <input id="trendRemarkOnly" type="checkbox">
-          <span>仅看有备注</span>
-        </label>
-        <button class="trend-button" id="trendReset" type="button">重置</button>
+        {% if page_data.show_remark_filter %}
+          <label class="trend-check">
+            <input id="trendRemarkOnly" type="checkbox">
+            <span>仅看有备注</span>
+          </label>
+        {% endif %}        <button class="trend-button" id="trendReset" type="button">重置</button>
       </section>
 
       <section class="trend-chart-panel">
