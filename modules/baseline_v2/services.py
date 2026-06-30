@@ -2292,6 +2292,16 @@ def prepare_single_project_import(machine_code: str, sheet_code: str, filename: 
                 key = single_project_duplicate_key(machine_code, sheet_code, normalized)
                 duplicate = key in seen or bool(existing_single_project_duplicate(machine_code, sheet_code, normalized))
                 seen.add(key)
+            judgment = {"status": "normal", "messages": [], "matched_rules": []}
+            if not errors:
+                try:
+                    judgment = evaluate_record_status(machine_code, sheet_code, normalized)
+                except Exception as exc:
+                    judgment = {
+                        "status": "unconfigured",
+                        "messages": [f"Judgment evaluation failed: {exc}"],
+                        "matched_rules": [],
+                    }
             status = "error" if errors else "duplicate" if duplicate else "importable"
             items.append(
                 {
@@ -2299,6 +2309,9 @@ def prepare_single_project_import(machine_code: str, sheet_code: str, filename: 
                     "row": normalized,
                     "status": status,
                     "warnings": warnings,
+                    "judgment_status": judgment.get("status", "normal"),
+                    "judgment_messages": judgment.get("messages") or [],
+                    "matched_rules": judgment.get("matched_rules") or [],
                     "message": "; ".join(errors or warnings or (["重复记录，确认时跳过"] if duplicate else ["可导入"])),
                 }
             )
@@ -2318,6 +2331,10 @@ def prepare_single_project_import(machine_code: str, sheet_code: str, filename: 
             "error_rows": len([item for item in items if item["status"] == "error"]),
             "warning_rows": len([item for item in items if item.get("warnings")]),
             "warning_count": sum(len(item.get("warnings") or []) for item in items),
+            "normal_rows": len([item for item in items if item.get("judgment_status") == "normal"]),
+            "judgment_warning_rows": len([item for item in items if item.get("judgment_status") == "warning"]),
+            "abnormal_rows": len([item for item in items if item.get("judgment_status") == "abnormal"]),
+            "unconfigured_rows": len([item for item in items if item.get("judgment_status") == "unconfigured"]),
         }
         return ServiceResult(
             True,
@@ -2398,6 +2415,14 @@ def import_preview_rows(machine_code: str, sheet_code: str, items: list[dict]) -
                 "values": [row.get(col["key"], "") for col in display_columns],
                 "status": item["status"],
                 "status_label": {"importable": "可导入", "duplicate": "重复", "error": "错误"}.get(item["status"], item["status"]),
+                "judgment_status": item.get("judgment_status", "normal"),
+                "judgment_status_label": {
+                    "normal": "正常",
+                    "warning": "预警",
+                    "abnormal": "异常",
+                    "unconfigured": "未配置",
+                }.get(item.get("judgment_status", "normal"), item.get("judgment_status", "normal")),
+                "judgment_messages": item.get("judgment_messages") or [],
                 "message": item["message"],
             }
         )

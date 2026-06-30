@@ -56,7 +56,11 @@
         <div><span>重复</span><strong>{{ page_data.preview.summary.duplicate_rows }}</strong></div>
         <div><span>错误</span><strong>{{ page_data.preview.summary.error_rows }}</strong></div>
         <div><span>警告</span><strong>{{ page_data.preview.summary.warning_count|default(0) }}</strong></div>
+        <div><span>判定预警</span><strong>{{ page_data.preview.summary.judgment_warning_rows|default(0) }}</strong></div>
+        <div><span>判定异常</span><strong>{{ page_data.preview.summary.abnormal_rows|default(0) }}</strong></div>
+        <div><span>规则未配置</span><strong>{{ page_data.preview.summary.unconfigured_rows|default(0) }}</strong></div>
       </div>
+      <div class="bi-note">判定规则仅用于预览提示，本阶段不阻止导入。</div>
       <div class="bi-table-wrap">
         <table class="bi-table">
           <thead>
@@ -66,6 +70,7 @@
                 <th>{{ col.label }}</th>
               {% endfor %}
               <th>状态</th>
+              <th>判定</th>
               <th>错误说明</th>
             </tr>
           </thead>
@@ -77,11 +82,19 @@
                   <td>{{ value }}</td>
                 {% endfor %}
                 <td><span class="bi-tag bi-tag--{{ row.status }}">{{ row.status_label }}</span></td>
-                <td>{{ row.message }}</td>
+                <td>
+                  <span class="bi-tag bi-tag--judgment-{{ row.judgment_status }}">{{ row.judgment_status_label }}</span>
+                </td>
+                <td>
+                  {{ row.message }}
+                  {% if row.judgment_messages %}
+                    <span class="bi-row-note">{{ row.judgment_messages|join("；") }}</span>
+                  {% endif %}
+                </td>
               </tr>
             {% endfor %}
             {% if not page_data.preview.rows %}
-              <tr><td colspan="{{ page_data.display_columns|length + 3 }}">没有可预览的数据行。</td></tr>
+              <tr><td colspan="{{ page_data.display_columns|length + 4 }}">没有可预览的数据行。</td></tr>
             {% endif %}
           </tbody>
         </table>

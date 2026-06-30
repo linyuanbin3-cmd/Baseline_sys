@@ -197,7 +197,7 @@
 .bi-summary {
   padding: 14px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -278,6 +278,31 @@
   border: 1px solid #fecaca;
   background: #fff1f2;
   color: #b91c1c;
+}
+
+.bi-tag--judgment-normal {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.bi-tag--judgment-warning,
+.bi-tag--judgment-unconfigured {
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.bi-tag--judgment-abnormal {
+  border: 1px solid #fecaca;
+  background: #fff1f2;
+  color: #991b1b;
+}
+
+.bi-row-note {
+  margin-left: 8px;
+  color: #9a3412;
+  white-space: normal;
 }
 
 .bi-confirm {
