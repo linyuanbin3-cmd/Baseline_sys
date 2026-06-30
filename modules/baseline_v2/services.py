@@ -1021,6 +1021,28 @@ def list_rows(machine_code: str, sheet_code: str, filters: dict | None = None) -
     return rows
 
 
+def attach_judgment_status_to_rows(machine_code: str, sheet_code: str, rows: list[dict]) -> list[dict]:
+    enriched = []
+    for row in rows:
+        try:
+            judgment = evaluate_record_status(machine_code, sheet_code, row)
+        except Exception as exc:
+            judgment = {
+                "status": "unconfigured",
+                "messages": [f"Judgment evaluation failed: {exc}"],
+                "matched_rules": [],
+            }
+        enriched.append(
+            {
+                **row,
+                "judgment_status": judgment.get("status", "normal"),
+                "judgment_messages": judgment.get("messages") or [],
+                "matched_rules": judgment.get("matched_rules") or [],
+            }
+        )
+    return enriched
+
+
 def build_page_data(machine_code: str, sheet_code: str, filters: dict | None = None) -> dict:
     ensure_storage()
     machine_code, sheet_code = normalize_page(machine_code, sheet_code)
@@ -1036,9 +1058,10 @@ def build_page_data(machine_code: str, sheet_code: str, filters: dict | None = N
     active_tab = active_view_tab(tabs, filters.get("view_tab"))
     columns = visible_columns(machine_code, sheet_code, column_config)
     rows = apply_calculated_columns(rows, columns)
+    rows = attach_judgment_status_to_rows(machine_code, sheet_code, rows)
     rows = apply_view_tab_row_filter(rows, active_tab)
     columns = apply_view_tab_columns(columns, active_tab)
-    row_keys = {"id", *(col["key"] for col in columns)}
+    row_keys = {"id", "judgment_status", "judgment_messages", "matched_rules", *(col["key"] for col in columns)}
     rows = [{key: value for key, value in row.items() if key in row_keys} for row in rows]
     charts = build_charts(rows, columns, chart_config, y_axis_mode)
     charts = apply_view_tab_charts(charts, active_tab)
@@ -1968,6 +1991,9 @@ def build_charts(rows: list[dict], columns: list[dict], chart_config: dict, y_ax
                 str(row.get(x_field, "")),
                 float(str(row.get(y_field, 0)).replace("%", "") or 0),
                 str(row.get("remark", "") or ""),
+                row.get("judgment_status", "normal"),
+                row.get("judgment_messages") or [],
+                row.get("recipe") or row.get("target") or row.get("model") or row.get("equipment") or "",
             )
             for row in chart_rows
             if str(row.get(y_field, "")) != ""
@@ -1975,6 +2001,9 @@ def build_charts(rows: list[dict], columns: list[dict], chart_config: dict, y_ax
         dates = [p[0] for p in pairs]
         values = [p[1] for p in pairs]
         remarks = [p[2] for p in pairs]
+        judgment_statuses = [p[3] for p in pairs]
+        judgment_messages = [p[4] for p in pairs]
+        recipes = [p[5] for p in pairs]
         y_min = chart.get("y_min")
         y_max = chart.get("y_max")
         mark_lines = []
@@ -1994,6 +2023,9 @@ def build_charts(rows: list[dict], columns: list[dict], chart_config: dict, y_ax
             "dates": dates,
             "values": values,
             "remarks": remarks,
+            "judgment_statuses": judgment_statuses,
+            "judgment_messages": judgment_messages,
+            "recipes": recipes,
             "mark_lines": mark_lines,
             "y_min": parse_optional_number(y_min),
             "y_max": parse_optional_number(y_max),

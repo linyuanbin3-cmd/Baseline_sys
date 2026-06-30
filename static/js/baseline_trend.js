@@ -63,6 +63,9 @@
         date: String(row[chartData.x_field || state.pageData.trend_display?.x_axis_field || "date"] || ""),
         value: row[key],
         remark: String(row.remark || ""),
+        judgmentStatus: String(row.judgment_status || "normal"),
+        judgmentMessages: Array.isArray(row.judgment_messages) ? row.judgment_messages : [],
+        recipe: String(row.recipe || row.target || row.model || row.equipment || ""),
       }))
       .filter((item) => item.value !== "" && item.value !== null && item.value !== undefined);
     return {
@@ -70,6 +73,9 @@
       dates: pairs.map((item) => item.date),
       values: pairs.map((item) => Number(String(item.value).replace("%", ""))),
       remarks: pairs.map((item) => item.remark),
+      judgment_statuses: pairs.map((item) => item.judgmentStatus),
+      judgment_messages: pairs.map((item) => item.judgmentMessages),
+      recipes: pairs.map((item) => item.recipe),
     };
   }
 
@@ -80,6 +86,9 @@
         date: String(row[state.pageData.trend_display?.x_axis_field || "date"] || ""),
         value: row[column.key],
         remark: String(row.remark || ""),
+        judgmentStatus: String(row.judgment_status || "normal"),
+        judgmentMessages: Array.isArray(row.judgment_messages) ? row.judgment_messages : [],
+        recipe: String(row.recipe || row.target || row.model || row.equipment || ""),
       }))
       .filter((item) => item.value !== "" && item.value !== null && item.value !== undefined);
     return {
@@ -89,6 +98,9 @@
       dates: pairs.map((item) => item.date),
       values: pairs.map((item) => Number(String(item.value).replace("%", ""))),
       remarks: pairs.map((item) => item.remark),
+      judgment_statuses: pairs.map((item) => item.judgmentStatus),
+      judgment_messages: pairs.map((item) => item.judgmentMessages),
+      recipes: pairs.map((item) => item.recipe),
       format: column.type === "percentage" ? "percentage" : "decimal",
       decimals: 2,
       y_field: column.key,
@@ -100,23 +112,36 @@
   function buildSeriesData(chartData) {
     const values = chartData?.values || [];
     const remarks = chartData?.remarks || [];
+    const judgmentStatuses = chartData?.judgment_statuses || [];
+    const judgmentMessages = chartData?.judgment_messages || [];
+    const recipes = chartData?.recipes || [];
     const max = chartData?.warning_max ?? chartData?.upper;
     const min = chartData?.warning_min ?? chartData?.lower;
     return values.map((value, index) => {
       const numeric = Number(value);
       const remark = String(remarks[index] || "").trim();
-      const abnormal = chartData?.show_abnormal_points !== false && Number.isFinite(numeric) && (
+      const judgmentStatus = String(judgmentStatuses[index] || "normal");
+      const ruleAbnormal = judgmentStatus === "abnormal";
+      const ruleWarning = judgmentStatus === "warning";
+      const unconfigured = judgmentStatus === "unconfigured";
+      const specAbnormal = chartData?.show_abnormal_points !== false && Number.isFinite(numeric) && (
         (Number.isFinite(Number(max)) && numeric > Number(max)) ||
         (Number.isFinite(Number(min)) && numeric < Number(min))
       );
+      const abnormal = ruleAbnormal || specAbnormal;
+      const warning = !abnormal && ruleWarning;
+      const color = abnormal ? "#dc2626" : warning ? "#f59e0b" : unconfigured ? "#94a3b8" : "#4674f6";
       return {
         value,
         remark,
+        recipe: recipes[index] || "",
+        judgmentStatus,
+        judgmentMessages: Array.isArray(judgmentMessages[index]) ? judgmentMessages[index] : [],
         symbol: remark ? "circle" : "emptyCircle",
-        symbolSize: remark ? 9 : 7,
+        symbolSize: abnormal || warning ? 9 : remark ? 9 : 7,
         itemStyle: {
-          color: abnormal ? "#dc2626" : "#4674f6",
-          borderColor: remark ? "#111827" : abnormal ? "#dc2626" : "#4674f6",
+          color,
+          borderColor: remark ? "#111827" : color,
           borderWidth: remark ? 2 : 1,
         },
       };
@@ -159,8 +184,15 @@
           const item = params && params[0];
           if (!item) return "";
           const data = item.data || {};
+          const recipe = data.recipe ? `<br>Recipe：${escapeHtml(data.recipe)}` : "";
           const remark = data.remark ? `<br>备注：${escapeHtml(data.remark)}` : "";
-          return `${escapeHtml(item.axisValue)}<br>${escapeHtml(item.seriesName)}：${escapeHtml(formatValue(data.value, chartData))}${remark}`;
+          const statusLabels = { normal: "正常", warning: "预警", abnormal: "异常", unconfigured: "未配置" };
+          const judgmentStatus = data.judgmentStatus || "normal";
+          const judgment = `<br>判定：${escapeHtml(statusLabels[judgmentStatus] || judgmentStatus)}`;
+          const messages = Array.isArray(data.judgmentMessages) && data.judgmentMessages.length
+            ? `<br>判定说明：${escapeHtml(data.judgmentMessages.join("；"))}`
+            : "";
+          return `${escapeHtml(item.axisValue)}${recipe}<br>${escapeHtml(item.seriesName)}：${escapeHtml(formatValue(data.value, chartData))}${remark}${judgment}${messages}`;
         },
       },
       legend: { top: 8, data: [chartData.series_name || chartData.title || "Trend"], textStyle: { color: "#4b5563", fontSize: 12 } },
