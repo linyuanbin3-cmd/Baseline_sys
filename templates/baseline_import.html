@@ -78,7 +78,7 @@
             {% for row in page_data.preview.rows %}
               <tr>
                 <td>{{ row.source_row }}</td>
-                {% for value in row.values %}
+                {% for value in row["values"] %}
                   <td>{{ value }}</td>
                 {% endfor %}
                 <td><span class="bi-tag bi-tag--{{ row.status }}">{{ row.status_label }}</span></td>

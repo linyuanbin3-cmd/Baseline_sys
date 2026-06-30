@@ -3052,7 +3052,8 @@ def validate_trend_display_config(machine_code: str, sheet_code: str, config: di
     group_field = clean_text(config.get("group_field") or "")
     if x_axis_field and x_axis_field not in field_keys:
         return ServiceResult(False, error=f"Unknown x-axis field: {x_axis_field}")
-    if group_field and group_field not in field_keys:
+    allowed_group_fields = field_keys | {"recipe"}
+    if group_field and group_field not in allowed_group_fields:
         return ServiceResult(False, error=f"Unknown group field: {group_field}")
 
     history_columns = config.get("history_table_columns")
