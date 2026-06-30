@@ -300,6 +300,46 @@
       color: #d97706;
     }
 
+    .submit-rule-check {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--submit-border);
+      border-radius: 4px;
+      background: #f8fafc;
+      color: #4b5563;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .submit-rule-check[hidden] {
+      display: none;
+    }
+
+    .submit-rule-check.is-normal {
+      border-color: #bbf7d0;
+      background: #f0fdf4;
+      color: #166534;
+    }
+
+    .submit-rule-check.is-warning,
+    .submit-rule-check.is-unconfigured {
+      border-color: #fed7aa;
+      background: #fff7ed;
+      color: #9a3412;
+    }
+
+    .submit-rule-check.is-abnormal {
+      border-color: #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    .submit-rule-check__title {
+      display: block;
+      margin-bottom: 2px;
+      font-weight: 700;
+    }
+
     .submit-side-body {
       padding: 14px;
       display: grid;
@@ -575,6 +615,7 @@
                   当前字段模板未配置自动计算字段。
                 {% endif %}
               </div>
+              <div class="submit-rule-check" id="submitRuleCheck" hidden></div>
             </section>
           </form>
         </section>
@@ -636,6 +677,7 @@
     <a class="submit-button" href="{{ page_data.index_url }}">返回</a>
     <div class="submit-footer__right">
       <button class="submit-button" type="button" id="submitDraftButton" disabled>保存草稿</button>
+      <button class="submit-button" type="button" id="submitCheckRulesButton">检查规则</button>
       <button class="submit-button submit-button--primary" type="submit" form="baselineSubmitForm" id="submitRecordButton">提交记录</button>
     </div>
   </footer>
@@ -651,6 +693,8 @@
       const form = document.getElementById("baselineSubmitForm");
       const toastNode = document.getElementById("submitToast");
       const submitButton = document.getElementById("submitRecordButton");
+      const checkRulesButton = document.getElementById("submitCheckRulesButton");
+      const ruleCheckNode = document.getElementById("submitRuleCheck");
 
       function toast(message) {
         toastNode.textContent = message;
@@ -696,10 +740,57 @@
           : `<tr><td colspan="${Math.max(columns.length, 1)}">暂无记录</td></tr>`;
       }
 
+
+      function renderRuleCheck(result) {
+        if (!ruleCheckNode) return;
+        const status = result?.status || "unconfigured";
+        const titles = {
+          normal: "规则检查：正常",
+          warning: "规则检查：预警",
+          abnormal: "规则检查：异常",
+          unconfigured: "规则检查：未配置",
+        };
+        const defaultMessages = {
+          normal: "当前填写值未触发判定规则。",
+          warning: "当前填写值触发预警规则，提交仍允许。",
+          abnormal: "当前填写值触发异常规则，提交仍允许。",
+          unconfigured: "判定规则未配置或字段不完整，提交仍允许。",
+        };
+        const messages = Array.isArray(result?.messages) && result.messages.length
+          ? result.messages
+          : [defaultMessages[status] || defaultMessages.unconfigured];
+        ruleCheckNode.className = `submit-rule-check is-${status}`;
+        ruleCheckNode.innerHTML = `<span class="submit-rule-check__title">${escapeHtml(titles[status] || titles.unconfigured)}</span>${messages.map(escapeHtml).join("；")}`;
+        ruleCheckNode.hidden = false;
+      }
+
+      async function evaluateRules() {
+        if (!pageData.evaluate_status_url) return null;
+        const res = await fetch(pageData.evaluate_status_url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payloadFromForm()),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          throw new Error(json.error || "规则检查失败，但未阻止提交");
+        }
+        renderRuleCheck(json);
+        return json;
+      }
+
       async function handleSubmit(event) {
         event.preventDefault();
         submitButton.disabled = true;
         try {
+          try {
+            await evaluateRules();
+          } catch (error) {
+            renderRuleCheck({
+              status: "unconfigured",
+              messages: [error.message || "规则检查失败，但未阻止提交"],
+            });
+          }
           const res = await fetch(pageData.submit_url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -725,6 +816,19 @@
       }
 
       seedDefaults();
+      checkRulesButton?.addEventListener("click", async () => {
+        checkRulesButton.disabled = true;
+        try {
+          await evaluateRules();
+        } catch (error) {
+          renderRuleCheck({
+            status: "unconfigured",
+            messages: [error.message || "规则检查失败，但未阻止提交"],
+          });
+        } finally {
+          checkRulesButton.disabled = false;
+        }
+      });
       form?.addEventListener("submit", handleSubmit);
     })();
   </script>

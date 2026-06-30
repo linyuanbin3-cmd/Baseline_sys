@@ -1100,6 +1100,7 @@ def build_submit_page_data(machine_code: str, sheet_code: str) -> dict:
         "page_title": "Baseline 数据提交",
         "baseline_title": page_title(machine_code, sheet_code),
         "submit_url": f"/baseline/api/{machine_code}/{sheet_code}/records",
+        "evaluate_status_url": f"/baseline/api/{machine_code}/{sheet_code}/records/evaluate-status",
         "index_url": "/machine/baseline",
         "trend_url": f"/baseline/{machine_code}/{sheet_code}",
         "field_template": f"{config.get('label', sheet_code)} 字段模板",

@@ -166,6 +166,18 @@ def baseline_v2_add_record(machine_code: str, sheet_code: str):
     return jsonify({"ok": True, "id": record.id, "page_data": services.build_page_data(machine_code, sheet_code)})
 
 
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/records/evaluate-status")
+def baseline_v2_evaluate_record_status(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+
+    payload = request.get_json(silent=True) or {}
+    result = services.evaluate_record_status(machine_code, sheet_code, payload)
+    return jsonify({"ok": True, **result})
+
+
 @baseline_v2_bp.delete("/baseline/api/<machine_code>/<sheet_code>/records")
 def baseline_v2_delete_records(machine_code: str, sheet_code: str):
     try:
