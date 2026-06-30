@@ -288,6 +288,24 @@
     border: 1px solid #fed7aa;
   }
 
+  .machine-status--warning {
+    color: #b45309;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+  }
+
+  .machine-status--abnormal {
+    color: #b91c1c;
+    background: #fff1f2;
+    border: 1px solid #fecaca;
+  }
+
+  .machine-status--unconfigured {
+    color: #475569;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+  }
+
   .machine-actions {
     display: inline-flex;
     gap: 10px;
@@ -436,7 +454,21 @@
     }
 
     function statusClass(status) {
-      return status === "正常" ? "machine-status--ok" : "machine-status--pending";
+      const normalized = String(status || "").toLowerCase();
+      if (normalized === "normal" || status === "正常") return "machine-status--ok";
+      if (normalized === "warning" || status === "预警") return "machine-status--warning";
+      if (normalized === "abnormal" || status === "异常") return "machine-status--abnormal";
+      if (normalized === "unconfigured" || status === "未配置") return "machine-status--unconfigured";
+      return "machine-status--pending";
+    }
+
+    function statusLabel(item) {
+      return item?.status_label || item?.status || "未配置";
+    }
+
+    function statusTitle(item) {
+      const messages = Array.isArray(item?.status_messages) ? item.status_messages.filter(Boolean) : [];
+      return messages.join("；");
     }
 
     function renderMachine(machineCode) {
@@ -452,14 +484,14 @@
       els.code.textContent = machine.code;
       els.count.textContent = `${machine.project_count} 项`;
       els.latest.textContent = machine.latest_record || "-";
-      els.status.innerHTML = `<span class="machine-status ${statusClass(machine.status)}">${escapeHtml(machine.status)}</span>`;
+      els.status.innerHTML = `<span class="machine-status ${statusClass(machine.status)}" title="${escapeHtml(statusTitle(machine))}">${escapeHtml(statusLabel(machine))}</span>`;
       els.rows.innerHTML = (machine.projects || []).map((project) => `
         <tr data-search-text="${escapeHtml(`${machine.name} ${machine.code} ${project.monitor_project} ${project.condition_object}`.toLowerCase())}">
           <td>${escapeHtml(project.monitor_project)}</td>
           <td>${escapeHtml(project.condition_object)}</td>
           <td>${escapeHtml(project.field_template)}</td>
           <td>${escapeHtml(project.latest_record)}</td>
-          <td><span class="machine-status ${statusClass(project.status)}">${escapeHtml(project.status)}</span></td>
+          <td><span class="machine-status ${statusClass(project.status)}" title="${escapeHtml(statusTitle(project))}">${escapeHtml(statusLabel(project))}</span></td>
           <td>
             <span class="machine-actions">
               <a href="${escapeHtml(project.submit_url)}">提交数据</a>

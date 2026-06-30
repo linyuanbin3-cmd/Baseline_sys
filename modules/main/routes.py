@@ -26,10 +26,27 @@ def build_machine_baseline_index() -> dict:
     for machine_code, config in baseline_services.MODULE_CONFIGS.items():
         projects = []
         latest_record = ""
+        machine_statuses = []
+        machine_messages = []
         for sheet_code, sheet_config in config["sheets"].items():
             rows = baseline_services.list_rows(machine_code, sheet_code)
             latest = rows[0].get("date", "") if rows else ""
+            try:
+                status_result = baseline_services.evaluate_project_status(machine_code, sheet_code)
+            except Exception as exc:
+                status_result = {
+                    "status": "unconfigured",
+                    "messages": [f"Status evaluation failed: {exc}"],
+                    "latest_record_date": latest,
+                    "matched_rules": [],
+                }
+            status = status_result.get("status") or ("normal" if latest else "pending")
+            status_label = baseline_status_label(status)
+            status_messages = status_result.get("messages") or []
+            latest_status_record = status_result.get("latest_record_date") or latest
             latest_record = max(filter(None, [latest_record, latest]), default="")
+            machine_statuses.append(status)
+            machine_messages.extend(status_messages)
             projects.append(
                 {
                     "machine_code": machine_code,
@@ -37,8 +54,12 @@ def build_machine_baseline_index() -> dict:
                     "monitor_project": sheet_config.get("label", sheet_code),
                     "condition_object": baseline_condition_object(sheet_config),
                     "field_template": f"{sheet_config.get('label', sheet_code)} 字段模板",
-                    "latest_record": latest or "-",
-                    "status": "正常" if latest else "待更新",
+                    "latest_record": latest_status_record or "-",
+                    "latest_record_date": latest_status_record or "",
+                    "status": status,
+                    "status_label": status_label,
+                    "status_messages": status_messages,
+                    "matched_rules": status_result.get("matched_rules") or [],
                     "submit_url": url_for(
                         "baseline_v2.baseline_v2_submit_page",
                         machine_code=machine_code,
@@ -62,7 +83,9 @@ def build_machine_baseline_index() -> dict:
             "equipment_type": baseline_equipment_type(machine_code, config),
             "project_count": len(projects),
             "latest_record": latest_record or "-",
-            "status": "正常" if latest_record else "待更新",
+            "status": highest_machine_status(machine_statuses),
+            "status_label": baseline_status_label(highest_machine_status(machine_statuses)),
+            "status_messages": machine_messages,
             "projects": projects,
         }
         if machine_code == "offline-inline":
@@ -90,6 +113,29 @@ def build_machine_baseline_index() -> dict:
         "machines": machines,
         "default_machine": machines[0]["code"] if machines else "",
     }
+
+
+def baseline_status_label(status: str) -> str:
+    return {
+        "unconfigured": "未配置",
+        "abnormal": "异常",
+        "warning": "预警",
+        "pending": "待更新",
+        "normal": "正常",
+    }.get(status, status or "未配置")
+
+
+def highest_machine_status(statuses: list[str]) -> str:
+    priority = {
+        "normal": 0,
+        "pending": 1,
+        "warning": 2,
+        "abnormal": 3,
+        "unconfigured": 4,
+    }
+    if not statuses:
+        return "unconfigured"
+    return max(statuses, key=lambda status: priority.get(status, 4))
 
 
 def baseline_equipment_type(machine_code: str, config: dict) -> str:
