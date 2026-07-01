@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page_data.baseline_title }} - 趋势查看</title>
-  <link href="{{ url_for('static', filename='css/baseline_trend.css') }}?v=20260629p3b" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/baseline_trend.css') }}?v=20260701-group-layout" rel="stylesheet">
 </head>
 <body>
   <nav class="trend-topbar">
@@ -50,45 +50,52 @@
           <input id="trendEndDate" type="date">
         </label>
         <label>
-          <span>Recipe / 型号</span>
-          <select id="trendRecipe">
-            <option value="">全部</option>
-            {% for item in page_data.recipe_options %}
-              <option value="{{ item.value }}" {% if item.value == page_data.default_metric %}selected{% endif %}>{{ item.label }}</option>
-            {% endfor %}
-          </select>
+          <span>分组指标</span>
+          <span class="trend-select-shell">
+            <select id="trendRecipe">
+              <option value="">全部</option>
+              {% for item in page_data.group_options %}
+                <option value="{{ item.value }}">{{ item.label }}</option>
+              {% endfor %}
+            </select>
+          </span>
         </label>
         <label>
           <span>关键指标</span>
-          <select id="trendMetric">
-            {% for item in page_data.metric_options %}
-              <option value="{{ item.value }}" {% if item.value == page_data.default_metric %}selected{% endif %}>{{ item.label }}</option>
-            {% endfor %}
-          </select>
+          <span class="trend-select-shell">
+            <select id="trendMetric">
+              {% for item in page_data.metric_options %}
+                <option value="{{ item.value }}" {% if item.value == page_data.default_metric %}selected{% endif %}>{{ item.label }}</option>
+              {% endfor %}
+            </select>
+          </span>
         </label>
         <label>
           <span>状态</span>
-          <select id="trendStatus">
-            <option value="">全部</option>
-            {% for item in page_data.status_options %}
-              <option value="{{ item.value }}" {% if item.value == page_data.default_metric %}selected{% endif %}>{{ item.label }}</option>
-            {% endfor %}
-          </select>
+          <span class="trend-select-shell">
+            <select id="trendStatus">
+              <option value="">全部</option>
+              {% for item in page_data.status_options %}
+                <option value="{{ item.value }}">{{ item.label }}</option>
+              {% endfor %}
+            </select>
+          </span>
         </label>
         {% if page_data.show_remark_filter %}
           <label class="trend-check">
             <input id="trendRemarkOnly" type="checkbox">
             <span>仅看有备注</span>
           </label>
-        {% endif %}        <button class="trend-button" id="trendReset" type="button">重置</button>
+        {% endif %}
+        <button class="trend-button" id="trendReset" type="button">重置</button>
       </section>
 
       <section class="trend-chart-panel">
         <div class="trend-panel-head">
-          <h2 id="trendChartTitle">趋势图</h2>
+          <h2>趋势图</h2>
           <span>坐标轴 / 网格线 / 图例 / tooltip</span>
         </div>
-        <div class="trend-chart" id="baselineTrendChart"></div>
+        <div class="trend-chart-grid" id="baselineTrendCharts"></div>
       </section>
 
       <section class="trend-table-panel">
@@ -126,6 +133,31 @@
     window.BASELINE_TREND_DATA = {{ page_data | tojson }};
   </script>
   <script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/baseline_trend.js') }}?v=20260629p3"></script>
+  <div class="trend-modal" id="trendChartModal" hidden>
+    <div class="trend-modal__backdrop" data-close-chart-modal></div>
+    <form class="trend-modal__dialog" id="trendChartForm">
+      <div class="trend-modal__head">
+        <h2>图表设置</h2>
+        <button type="button" class="trend-icon-button" data-close-chart-modal aria-label="关闭">×</button>
+      </div>
+      <input type="hidden" name="chart_id">
+      <input type="hidden" name="metric">
+      <input type="hidden" name="group_field">
+      <input type="hidden" name="group_value">
+      <div class="trend-modal__grid">
+        <label><span>Y 轴最小值</span><input name="y_min" type="number" step="any"></label>
+        <label><span>Y 轴最大值</span><input name="y_max" type="number" step="any"></label>
+        <label><span>Y 轴步进</span><input name="y_step" type="number" step="any"></label>
+        <label><span>类型</span><span class="trend-select-shell"><select name="format"><option value="float-0">float-0</option><option value="float-00">float-00</option><option value="float-000">float-000</option></select></span></label>
+        <label><span>警示下限</span><input name="warning_min" type="number" step="any"></label>
+        <label><span>警示上限</span><input name="warning_max" type="number" step="any"></label>
+      </div>
+      <div class="trend-modal__actions">
+        <button class="trend-button" type="button" data-close-chart-modal>取消</button>
+        <button class="trend-button trend-button--primary" type="submit">保存</button>
+      </div>
+    </form>
+  </div>
+  <script src="{{ url_for('static', filename='js/baseline_trend.js') }}?v=20260701-field-formats"></script>
 </body>
 </html>
