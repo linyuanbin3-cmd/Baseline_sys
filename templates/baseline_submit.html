@@ -567,7 +567,7 @@
               <div class="submit-grid">
                 {% for col in page_data.columns if col.key in base_keys %}
                   {% set unit = "%" if col.type == "percentage" else (col.unit|default("")) %}
-                  {% set required = col.key != "remark" and (col.required or col.system or col.unique or col.key in ["date", "record_date"]) %}
+                  {% set required = col.required %}
                   {% set calculated = col.type == "calculated" or col.source == "calculated" %}
                   <div class="submit-field {% if calculated %}is-calculated{% endif %}" data-field-key="{{ col.key }}">
                     <label>{% if required %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
@@ -593,14 +593,15 @@
                   {% set unit = "%" if col.type == "percentage" else (col.unit|default("")) %}
                   {% set calculated = col.type == "calculated" or col.source == "calculated" %}
                   <div class="submit-field {% if calculated %}is-calculated{% endif %}" data-field-key="{{ col.key }}">
-                    <label>{% if col.required or col.unique %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
+                    {% set required = col.required %}
+                    <label>{% if required %}<span class="submit-required">*</span>{% endif %}{{ col.label }}{% if calculated %}（自动计算）{% endif %}</label>
                     <div class="submit-input-wrap {% if unit %}has-unit{% endif %}">
                       <input
                         name="{{ col.key }}"
                         type="{% if col.type == 'date' %}date{% elif col.type in ['number', 'percentage', 'calculated'] %}number{% else %}text{% endif %}"
                         {% if col.type in ['number', 'percentage', 'calculated'] %}step="any"{% endif %}
                         {% if calculated %}readonly placeholder="自动计算"{% endif %}
-                        {% if (col.required or col.unique) and not calculated %}required{% endif %}
+                        {% if required and not calculated %}required{% endif %}
                       >
                       {% if unit %}<span class="submit-unit">{{ unit }}</span>{% endif %}
                     </div>

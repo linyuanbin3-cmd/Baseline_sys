@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 from io import BytesIO
 
@@ -40,6 +41,9 @@ def baseline_v2_submit_page(machine_code: str, sheet_code: str):
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
+    access = services.check_project_access(machine_code, sheet_code, "submit")
+    if not access.ok:
+        abort(403, description=access.error)
 
     return render_template(
         "baseline_submit.html",
@@ -59,6 +63,9 @@ def baseline_v2_trend_page(machine_code: str, sheet_code: str):
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
+    access = services.check_project_access(machine_code, sheet_code, "trend")
+    if not access.ok:
+        abort(403, description=access.error)
 
     return render_template(
         "baseline_trend.html",
@@ -78,6 +85,9 @@ def baseline_v2_import_page(machine_code: str, sheet_code: str):
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
+    access = services.check_project_access(machine_code, sheet_code, "import")
+    if not access.ok:
+        abort(403, description=access.error)
 
     return render_template(
         "baseline_import.html",
@@ -91,6 +101,9 @@ def baseline_v2_import_page_preview(machine_code: str, sheet_code: str):
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
+    access = services.check_project_access(machine_code, sheet_code, "import")
+    if not access.ok:
+        abort(403, description=access.error)
     upload = request.files.get("file")
     if not upload:
         return render_template(
@@ -115,6 +128,9 @@ def baseline_v2_import_page_confirm(machine_code: str, sheet_code: str):
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
+    access = services.check_project_access(machine_code, sheet_code, "import")
+    if not access.ok:
+        abort(403, description=access.error)
     result = services.confirm_single_project_import(machine_code, sheet_code, request.form.get("token", ""))
     if not result.ok:
         return render_template(
@@ -131,16 +147,18 @@ def baseline_v2_import_page_confirm(machine_code: str, sheet_code: str):
 def baseline_v2_data(machine_code: str, sheet_code: str):
     try:
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+        access = services.check_project_access(machine_code, sheet_code, "trend")
+        if not access.ok:
+            return jsonify({"ok": False, "error": access.error}), 403
+        page_data = services.build_trend_page_data(machine_code, sheet_code)
         return jsonify(
-            services.build_page_data(
-                machine_code,
-                sheet_code,
+            services.filter_trend_page_data(
+                page_data,
                 {
-                    "recipe": request.args.get("recipe", ""),
-                    "y_axis_mode": request.args.get("y_axis_mode", ""),
+                    "group": request.args.get("group", request.args.get("recipe", "")),
+                    "metric": request.args.get("metric", ""),
                     "date_range": request.args.get("date_range", ""),
                     "search": request.args.get("search", ""),
-                    "view_tab": request.args.get("view_tab", ""),
                 },
             )
         )
@@ -154,6 +172,9 @@ def baseline_v2_add_record(machine_code: str, sheet_code: str):
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
+    access = services.check_project_access(machine_code, sheet_code, "submit")
+    if not access.ok:
+        return jsonify({"ok": False, "error": access.error}), 403
 
     payload = request.get_json(silent=True) or {}
     validation = services.validate_payload(machine_code, sheet_code, payload)
@@ -247,6 +268,40 @@ def baseline_blank_import_template(machine_code: str, sheet_code: str):
     )
 
 
+@baseline_v2_bp.get("/maintain/baseline-config/export")
+def baseline_config_export():
+    content = json.dumps(services.export_baseline_config_bundle(), ensure_ascii=False, indent=2)
+    filename = f"baseline_config_{date.today().isoformat()}.json"
+    return send_file(
+        BytesIO(content.encode("utf-8")),
+        mimetype="application/json; charset=utf-8",
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+@baseline_v2_bp.post("/maintain/baseline-config/import")
+def baseline_config_import():
+    payload = request.get_json(silent=True) or {}
+    result = services.import_baseline_config_bundle(payload)
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
+
+
+@baseline_v2_bp.get("/baseline/api/machines/copy-sources")
+def baseline_machine_copy_sources():
+    return jsonify({"ok": True, "machines": services.machine_copy_sources()})
+
+
+@baseline_v2_bp.post("/baseline/api/machines")
+def baseline_create_machine():
+    result = services.create_baseline_machine(request.get_json(silent=True) or {})
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
+
+
 @baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/import/preview")
 def baseline_v2_import_preview(machine_code: str, sheet_code: str):
     try:
@@ -282,9 +337,45 @@ def baseline_v2_get_config(machine_code: str, sheet_code: str, config_type: str)
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
-    if config_type not in {"columns", "charts", "tabs", "calculations", "trend_display", "judgment_rules", "recording_cycle"}:
+    if config_type not in {"columns", "charts", "tabs", "calculations", "trend_display", "judgment_rules", "recording_cycle", "project"}:
         abort(404)
     return jsonify({"ok": True, "config": services.get_page_config(machine_code, sheet_code, config_type)})
+
+
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/project")
+def baseline_v2_save_project(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    result = services.save_project_config(machine_code, sheet_code, request.get_json(silent=True) or {})
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
+
+
+@baseline_v2_bp.delete("/baseline/api/<machine_code>/<sheet_code>/config/project")
+def baseline_v2_reset_project(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    result = services.reset_project_config(machine_code, sheet_code)
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
+
+
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/project/archive")
+def baseline_v2_archive_project(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    result = services.archive_project_config(machine_code, sheet_code)
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
 
 
 @baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/columns")
@@ -315,13 +406,28 @@ def baseline_v2_save_calculations(machine_code: str, sheet_code: str):
     return jsonify({"ok": True, "config": config})
 
 
+@baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/calculations/test")
+def baseline_v2_test_calculation(machine_code: str, sheet_code: str):
+    try:
+        machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
+    except KeyError:
+        abort(404)
+    result = services.test_calculation_rule(machine_code, sheet_code, request.get_json(silent=True) or {})
+    if not result.ok:
+        return jsonify({"ok": False, "error": result.error}), 400
+    return jsonify({"ok": True, **result.data})
+
+
 @baseline_v2_bp.post("/baseline/api/<machine_code>/<sheet_code>/config/trend-display")
 def baseline_v2_save_trend_display(machine_code: str, sheet_code: str):
     try:
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
-    payload = request.get_json(silent=True) or {}
+    payload = services.merge_config_for_save(
+        services.get_page_config(machine_code, sheet_code, "trend_display"),
+        request.get_json(silent=True) or {},
+    )
     validation = services.validate_trend_display_config(machine_code, sheet_code, payload)
     if not validation.ok:
         return jsonify({"ok": False, "error": validation.error}), 400
@@ -365,7 +471,11 @@ def baseline_v2_save_recording_cycle(machine_code: str, sheet_code: str):
         machine_code, sheet_code = services.normalize_page(machine_code, sheet_code)
     except KeyError:
         abort(404)
-    result = services.save_recording_cycle_config(machine_code, sheet_code, request.get_json(silent=True) or {})
+    payload = services.merge_config_for_save(
+        services.get_page_config(machine_code, sheet_code, "recording_cycle"),
+        request.get_json(silent=True) or {},
+    )
+    result = services.save_recording_cycle_config(machine_code, sheet_code, payload)
     if not result.ok:
         return jsonify({"ok": False, "error": result.error}), 400
     return jsonify({"ok": True, **result.data})

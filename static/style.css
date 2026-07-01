@@ -54,6 +54,9 @@ body {
 }
 
 .app-top-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
   background: #FFFFFF;
   border-bottom: 1px solid #E5E5E5;
   min-height: 64px;

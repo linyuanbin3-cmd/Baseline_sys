@@ -21,6 +21,11 @@ from .models import BaselinePageConfig, BaselineRecord
 IMPORT_PREVIEWS: dict[str, dict[str, Any]] = {}
 BATCH_IMPORT_PREVIEWS: dict[str, dict[str, Any]] = {}
 
+BOOL_TRUE_VALUES = {"true", "1", "yes", "y", "on", "是", "启用"}
+BOOL_FALSE_VALUES = {"false", "0", "no", "n", "off", "否", "停用"}
+NUMERIC_COLUMN_TYPES = {"number", "percentage", "percent", "float-0", "float-00", "float-000", "calculated"}
+PARSE_NUMBER_COLUMN_TYPES = NUMERIC_COLUMN_TYPES - {"calculated"}
+
 FORMULA_FUNCTIONS = {
     "MAX": max,
     "MIN": min,
@@ -34,19 +39,29 @@ FORMULA_FUNCTIONS = {
 }
 
 
-OFFLINE_INLINE_SHEET_CONFIGS = {
+OFFLINE_1_SHEET_CONFIGS = {
     "az6112": {"label": "AZ6112", "targets": [1000, 1500, 2000, 3000]},
-    "lor5a": {"label": "LOR5A", "targets": [300, 500, 800, 1200]},
-    "az4620": {"label": "AZ4620", "targets": [4000, 5000, 6000, 7000]},
-    "az1500-10w": {"label": "AZ1500-10W", "targets": [500, 900, 1300, 1700]},
     "az5214": {"label": "AZ5214", "targets": [800, 1200, 1600, 2200]},
-    "uv135": {"label": "UV135", "targets": [120, 180, 240, 320]},
+    "az1500": {"label": "AZ1500", "targets": [500, 900, 1300, 1700]},
+    "lor5a": {"label": "LOR5A", "targets": [300, 500, 800, 1200]},
+    "nr9-3000": {"label": "NR9-3000", "targets": [300, 500, 800, 1200]},
 }
 
+OFFLINE_2_SHEET_CONFIGS = {
+    "az4620": {"label": "AZ4620", "targets": [4000, 5000, 6000, 7000]},
+}
+
+INLINE_SHEET_CONFIGS = {
+    "az1500": {"label": "AZ1500", "targets": [500, 900, 1300, 1700]},
+    "uv135": {"label": "UV135", "targets": [120, 180, 240, 320]},
+    "el11": {"label": "EL11", "targets": [120, 180, 240, 320]},
+    "pmma": {"label": "PMMA", "targets": [120, 180, 240, 320]},
+}
+
+OFFLINE_BASELINE_MACHINES = {"offline-1", "offline-2", "inline"}
+
 OFFLINE_INLINE_COLUMNS = [
-    {"key": "date", "label": "日期", "type": "date", "system": True},
-    {"key": "machine", "label": "机台", "type": "text"},
-    {"key": "model", "label": "型号", "type": "text"},
+    {"key": "date", "label": "Date", "type": "date", "system": True},
     {"key": "target", "label": "Target", "type": "number", "unique": True},
     {"key": "c", "label": "C", "type": "number"},
     {"key": "tc", "label": "TC", "type": "number"},
@@ -57,11 +72,9 @@ OFFLINE_INLINE_COLUMNS = [
     {"key": "l", "label": "L", "type": "number"},
     {"key": "rc", "label": "RC", "type": "number"},
     {"key": "r", "label": "R", "type": "number"},
-    {"key": "avg", "label": "平均值", "type": "number"},
-    {"key": "std", "label": "标准差", "type": "number"},
-    {"key": "range", "label": "Range", "type": "number"},
     {"key": "uni", "label": "Uni", "type": "percentage"},
-    {"key": "remark", "label": "备注", "type": "text", "system": True},
+    {"key": "average", "label": "Avrage", "type": "number"},
+    {"key": "remark", "label": "Remark", "type": "text", "system": True},
 ]
 
 MLA_COLUMNS = [
@@ -81,15 +94,12 @@ MLA_COLUMNS = [
 MLA150_COLUMNS = {
     "cd": [
         {"key": "date", "label": "Date", "type": "date", "system": True},
-        {"key": "target", "label": "Target", "type": "text", "unique": True},
+        {"key": "design", "label": "Design", "type": "text"},
         {"key": "l", "label": "L", "type": "number"},
         {"key": "r", "label": "R", "type": "number"},
         {"key": "t", "label": "T", "type": "number"},
         {"key": "b", "label": "B", "type": "number"},
         {"key": "c", "label": "C", "type": "number"},
-        {"key": "avg", "label": "Avg", "type": "number"},
-        {"key": "max", "label": "Max", "type": "number"},
-        {"key": "min", "label": "Min", "type": "number"},
         {"key": "remark", "label": "Remark", "type": "text", "system": True},
     ],
     "intensity": [
@@ -134,7 +144,7 @@ MLA150_COLUMNS = {
 }
 
 MLA150_SHEET_CONFIGS = {
-    "cd": {"label": "CD", "title": "MLA150 CD Baseline", "targets": ["CD=2", "CD=3", "CD=5", "CD=10"]},
+    "cd": {"label": "CD", "title": "MLA150 CD Baseline"},
     "intensity": {"label": "Intensity", "title": "MLA150 Intensity Baseline"},
     "overlay": {"label": "Overlay", "title": "MLA150 Overlay Baseline"},
     "focus": {"label": "Focus", "title": "MLA150 Focus Baseline"},
@@ -196,8 +206,8 @@ DWL66_FOCUS_COLUMNS = [
 PARTICLE_SIZE_COLUMNS = [
     {"key": "date", "label": "Date", "type": "date", "system": True},
     {"key": "equipment", "label": "Equipment", "type": "text", "unique": True},
-    {"key": "particle_lt_10um", "label": "New Particles (<10um)", "type": "number"},
-    {"key": "particle_gt_10um", "label": "New Particles (>10um)", "type": "number"},
+    {"key": "particle_lt_10um", "label": "Particles (<10um)", "type": "number"},
+    {"key": "particle_gt_10um", "label": "Particles (>10um)", "type": "number"},
     {"key": "remark", "label": "Remark", "type": "text", "system": True},
 ]
 
@@ -268,7 +278,7 @@ MODULE_CONFIGS = {
                 "charts": [
                     {
                         "id": "particle-lt-10um-trend",
-                        "title": "New Particles (<10um)",
+                        "title": "Particles (<10um)",
                         "x_field": "date",
                         "y_field": "particle_lt_10um",
                         "format": "integer",
@@ -277,7 +287,7 @@ MODULE_CONFIGS = {
                     },
                     {
                         "id": "particle-gt-10um-trend",
-                        "title": "New Particles (>10um)",
+                        "title": "Particles (>10um)",
                         "x_field": "date",
                         "y_field": "particle_gt_10um",
                         "format": "integer",
@@ -288,10 +298,20 @@ MODULE_CONFIGS = {
             }
         },
     },
-    "offline-inline": {
-        "module_label": "Offline & Inline",
+    "offline-1": {
+        "module_label": "Offline-1",
         "builder": "offline_inline",
-        "sheets": OFFLINE_INLINE_SHEET_CONFIGS,
+        "sheets": OFFLINE_1_SHEET_CONFIGS,
+    },
+    "offline-2": {
+        "module_label": "Offline-2",
+        "builder": "offline_inline",
+        "sheets": OFFLINE_2_SHEET_CONFIGS,
+    },
+    "inline": {
+        "module_label": "Inline",
+        "builder": "offline_inline",
+        "sheets": INLINE_SHEET_CONFIGS,
     },
     "mla150": {
         "module_label": "MLA150",
@@ -308,7 +328,7 @@ MODULE_CONFIGS = {
         "module_label": "DWL66-2",
         "builder": "dwl66_split",
         "sheets": DWL66_SHEET_CONFIGS,
-        "cd_variant": "cd",
+        "cd_variant": "cd3",
     },
     "duv": {
         "module_label": "DUV",
@@ -372,11 +392,20 @@ MODULE_CONFIGS = {
     },
 }
 
-SUPPORTED_PAGES = {
-    (machine_code, sheet_code)
-    for machine_code, module_config in MODULE_CONFIGS.items()
-    for sheet_code in module_config["sheets"]
-}
+SYSTEM_MACHINE_CODE = "__system__"
+MACHINE_REGISTRY_SHEET = "baseline_machines"
+MACHINE_REGISTRY_CONFIG_TYPE = "machine_registry"
+
+
+def _static_supported_pages() -> set[tuple[str, str]]:
+    return {
+        (machine_code, sheet_code)
+        for machine_code, module_config in MODULE_CONFIGS.items()
+        for sheet_code in module_config["sheets"]
+    }
+
+
+SUPPORTED_PAGES = _static_supported_pages()
 
 
 @dataclass
@@ -395,7 +424,7 @@ def normalize_page(machine_code: str, sheet_code: str) -> tuple[str, str]:
         return machine_code, "cd"
     if machine_code == "duv" and sheet_code == "default":
         return machine_code, "focus"
-    if (machine_code, sheet_code) not in SUPPORTED_PAGES:
+    if (machine_code, sheet_code) not in supported_pages():
         raise KeyError("Unsupported Baseline V2 page")
     return machine_code, sheet_code
 
@@ -404,30 +433,142 @@ def ensure_storage() -> None:
     db.create_all()
 
 
+def machine_registry_config() -> dict:
+    ensure_storage()
+    row = BaselinePageConfig.query.filter_by(
+        machine_code=SYSTEM_MACHINE_CODE,
+        sheet_code=MACHINE_REGISTRY_SHEET,
+        config_type=MACHINE_REGISTRY_CONFIG_TYPE,
+    ).first()
+    if not row:
+        return {"machines": []}
+    try:
+        config = json.loads(row.config_json or "{}")
+    except json.JSONDecodeError:
+        return {"machines": []}
+    if not isinstance(config, dict) or not isinstance(config.get("machines"), list):
+        return {"machines": []}
+    return config
+
+
+def save_machine_registry_config(config: dict) -> dict:
+    ensure_storage()
+    row = BaselinePageConfig.query.filter_by(
+        machine_code=SYSTEM_MACHINE_CODE,
+        sheet_code=MACHINE_REGISTRY_SHEET,
+        config_type=MACHINE_REGISTRY_CONFIG_TYPE,
+    ).first()
+    if not row:
+        row = BaselinePageConfig(
+            machine_code=SYSTEM_MACHINE_CODE,
+            sheet_code=MACHINE_REGISTRY_SHEET,
+            config_type=MACHINE_REGISTRY_CONFIG_TYPE,
+        )
+        db.session.add(row)
+    row.config_json = json.dumps(config, ensure_ascii=False)
+    db.session.commit()
+    return config
+
+
+def normalize_dynamic_sheets(raw_sheets: Any) -> dict:
+    sheets: dict[str, dict] = {}
+    if not isinstance(raw_sheets, list):
+        return sheets
+    for item in raw_sheets:
+        if not isinstance(item, dict):
+            continue
+        sheet_code = clean_code(item.get("sheet_code") or item.get("code") or item.get("key"))
+        if not sheet_code:
+            continue
+        label = clean_text(item.get("label") or sheet_code)
+        title = clean_text(item.get("title")) or f"{label} Baseline"
+        sheets[sheet_code] = {
+            "label": label,
+            "title": title,
+            "columns": [],
+            "targets": normalize_project_targets(item.get("targets")),
+        }
+    return sheets
+
+
+def dynamic_module_configs() -> dict:
+    modules = {}
+    for item in machine_registry_config().get("machines") or []:
+        if not isinstance(item, dict):
+            continue
+        machine_code = clean_code(item.get("machine_code") or item.get("code"))
+        if not machine_code or machine_code in MODULE_CONFIGS:
+            continue
+        sheets = normalize_dynamic_sheets(item.get("sheets"))
+        if not sheets:
+            sheets = {
+                "default": {
+                    "label": "Default",
+                    "title": "Default Baseline",
+                    "columns": [],
+                    "targets": [],
+                }
+            }
+        modules[machine_code] = {
+            "module_label": clean_text(item.get("module_label") or item.get("name") or machine_code),
+            "builder": "custom_split",
+            "sheets": sheets,
+            "dynamic": True,
+            "equipment_type": clean_text(item.get("equipment_type")) or "其他设备",
+            "source_machine_code": clean_code(item.get("source_machine_code")),
+        }
+    return modules
+
+
+def runtime_module_configs() -> dict:
+    return {**MODULE_CONFIGS, **dynamic_module_configs()}
+
+
+def supported_pages() -> set[tuple[str, str]]:
+    return {
+        (machine_code, sheet_code)
+        for machine_code, module_config in runtime_module_configs().items()
+        for sheet_code in module_config.get("sheets", {})
+    }
+
+
 def page_config(machine_code: str, sheet_code: str) -> dict:
     if machine_code == "duv" and sheet_code == "default":
         sheet_code = "focus"
-    return MODULE_CONFIGS[machine_code]["sheets"][sheet_code]
+    return runtime_module_configs()[machine_code]["sheets"][sheet_code]
 
 
 def module_config(machine_code: str) -> dict:
-    return MODULE_CONFIGS[machine_code]
+    return runtime_module_configs()[machine_code]
+
+
+def offline_display_machine(sheet_code: str) -> str:
+    if sheet_code in OFFLINE_1_SHEET_CONFIGS:
+        return "offline-1"
+    if sheet_code in OFFLINE_2_SHEET_CONFIGS:
+        return "offline-2"
+    if sheet_code in {"inline-az1500", "uv135", "el11", "pmma"}:
+        return "inline"
+    return ""
 
 
 def base_columns(machine_code: str, sheet_code: str) -> list[dict]:
-    if machine_code == "offline-inline":
-        return [dict(col) for col in OFFLINE_INLINE_COLUMNS]
+    def release_columns(columns: list[dict]) -> list[dict]:
+        return [release_default_column(col, index) for index, col in enumerate(columns, start=1)]
+
+    if machine_code in OFFLINE_BASELINE_MACHINES:
+        return release_columns(OFFLINE_INLINE_COLUMNS)
     if machine_code == "mla150":
-        return [dict(col) for col in MLA150_COLUMNS[sheet_code]]
+        return release_columns(MLA150_COLUMNS[sheet_code])
     if machine_code in {"dwl66-1", "dwl66-2"}:
-        return [dict(col) for col in dwl66_base_columns(machine_code, sheet_code)]
-    if MODULE_CONFIGS[machine_code]["builder"] in {"custom", "custom_split"}:
-        return [dict(col) for col in page_config(machine_code, sheet_code)["columns"]]
-    if MODULE_CONFIGS[machine_code]["builder"] == "mla":
-        return [dict(col) for col in MLA_COLUMNS]
+        return release_columns(dwl66_base_columns(machine_code, sheet_code))
+    if module_config(machine_code)["builder"] in {"custom", "custom_split"}:
+        return release_columns(page_config(machine_code, sheet_code)["columns"])
+    if module_config(machine_code)["builder"] == "mla":
+        return release_columns(MLA_COLUMNS)
 
     config = page_config(machine_code, sheet_code)
-    return [
+    return release_columns([
         {"key": "date", "label": "Date", "type": "date", "system": True},
         {"key": "machine", "label": "Machine", "type": "text"},
         {"key": "recipe", "label": "Recipe", "type": "text", "system": True},
@@ -436,7 +577,24 @@ def base_columns(machine_code: str, sheet_code: str) -> list[dict]:
             for metric in config["metrics"]
         ],
         {"key": "remark", "label": "Remark", "type": "text", "system": True},
-    ]
+    ])
+
+
+def release_default_column(column: dict, order: int) -> dict:
+    col = dict(column)
+    col.setdefault("type", "text")
+    col.setdefault("unit", "")
+    col.setdefault("visible", True)
+    col.setdefault("export", True)
+    col.setdefault("order", order)
+    col.setdefault("sort_order", col["order"])
+    col.setdefault("required", col.get("key") in {"date", "record_date"})
+    col.setdefault("importable", col.get("source") != "calculated")
+    col.setdefault(
+        "source",
+        "calculated" if col.get("type") == "calculated" else "system" if col.get("system") else "manual",
+    )
+    return col
 
 
 def dwl66_cd_columns(machine_code: str, variant: str | None = None) -> list[dict]:
@@ -475,8 +633,20 @@ def get_page_config(machine_code: str, sheet_code: str, config_type: str) -> dic
         return default_config(machine_code, sheet_code, config_type)
     config = json.loads(row.config_json or "{}")
     if is_stale_page_config(machine_code, sheet_code, config_type, config):
+        print(f"[baseline_config] stale config detected: {machine_code}/{sheet_code}/{config_type}")
         return default_config(machine_code, sheet_code, config_type)
     return config
+
+
+def merge_config_for_save(existing: dict, submitted: dict) -> dict:
+    if not isinstance(existing, dict):
+        existing = {}
+    if not isinstance(submitted, dict):
+        return dict(existing)
+    merged = {**existing, **submitted}
+    if isinstance(existing.get("cycle"), dict) and isinstance(submitted.get("cycle"), dict):
+        merged["cycle"] = {**existing["cycle"], **submitted["cycle"]}
+    return merged
 
 
 def save_page_config(machine_code: str, sheet_code: str, config_type: str, config: dict) -> dict:
@@ -484,16 +654,409 @@ def save_page_config(machine_code: str, sheet_code: str, config_type: str, confi
     row = BaselinePageConfig.query.filter_by(
         machine_code=machine_code, sheet_code=sheet_code, config_type=config_type
     ).first()
+    existing_config = {}
     if not row:
         row = BaselinePageConfig(
             machine_code=machine_code, sheet_code=sheet_code, config_type=config_type
         )
         db.session.add(row)
+    else:
+        existing_config = json.loads(row.config_json or "{}")
+    config = merge_config_for_save(existing_config, config)
     row.config_json = json.dumps(config, ensure_ascii=False)
     if config_type == "columns":
         prune_chart_config_for_columns(machine_code, sheet_code, config)
     db.session.commit()
     return config
+
+
+def has_page_config(machine_code: str, sheet_code: str, config_type: str) -> bool:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    return BaselinePageConfig.query.filter_by(
+        machine_code=machine_code, sheet_code=sheet_code, config_type=config_type
+    ).first() is not None
+
+
+def normalize_project_targets(raw_targets: Any) -> list[dict]:
+    targets: list[dict] = []
+    if not isinstance(raw_targets, list):
+        return targets
+    for item in raw_targets:
+        if isinstance(item, dict):
+            value = clean_text(item.get("value"))
+            label = clean_text(item.get("label")) or (f"Target {value}" if value else "")
+            enabled = parse_bool(item.get("enabled"), True)
+        else:
+            value = clean_text(item)
+            label = f"Target {value}" if value else ""
+            enabled = True
+        if not value:
+            continue
+        targets.append({"value": value, "label": label, "enabled": enabled})
+    return targets
+
+
+def default_project_config(machine_code: str, sheet_code: str, sort_order: int = 1) -> dict:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    config = page_config(machine_code, sheet_code)
+    targets = normalize_project_targets(config.get("targets") or [])
+    if not targets and config.get("filter_value"):
+        targets = normalize_project_targets([config.get("filter_value")])
+    return {
+        "label": clean_text(config.get("label")) or sheet_code,
+        "enabled": True,
+        "show_on_home": True,
+        "allow_submit": True,
+        "allow_import": True,
+        "allow_trend": True,
+        "archived": False,
+        "archived_at": "",
+        "sort_order": sort_order,
+        "targets": targets,
+    }
+
+
+def validate_project_config(machine_code: str, sheet_code: str, payload: dict) -> ServiceResult:
+    try:
+        machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    except KeyError:
+        return ServiceResult(False, error="Unsupported page")
+    if not isinstance(payload, dict):
+        return ServiceResult(False, error="Project config payload is invalid")
+    defaults = default_project_config(machine_code, sheet_code)
+    label = clean_text(payload.get("label")) or defaults["label"]
+    try:
+        sort_order = int(payload.get("sort_order", defaults["sort_order"]))
+    except (TypeError, ValueError):
+        return ServiceResult(False, error="Sort order must be a number")
+    targets = normalize_project_targets(payload.get("targets"))
+    target_values = [target["value"].lower() for target in targets]
+    if len(target_values) != len(set(target_values)):
+        return ServiceResult(False, error="Duplicate targets are not allowed")
+    show_on_home = payload.get("show_on_machine_home", payload.get("show_on_home", defaults["show_on_home"]))
+    archived = parse_bool(payload.get("archived"), defaults["archived"])
+    data = {
+        "label": label,
+        "enabled": False if archived else parse_bool(payload.get("enabled"), defaults["enabled"]),
+        "show_on_home": parse_bool(show_on_home, defaults["show_on_home"]),
+        "show_on_machine_home": parse_bool(show_on_home, defaults["show_on_home"]),
+        "allow_submit": parse_bool(payload.get("allow_submit"), defaults["allow_submit"]),
+        "allow_import": parse_bool(payload.get("allow_import"), defaults["allow_import"]),
+        "allow_trend": parse_bool(payload.get("allow_trend"), defaults["allow_trend"]),
+        "archived": archived,
+        "archived_at": clean_text(payload.get("archived_at")),
+        "sort_order": sort_order,
+        "targets": targets,
+    }
+    return ServiceResult(True, data)
+
+
+def merge_project_config(machine_code: str, sheet_code: str, sort_order: int = 1) -> dict:
+    defaults = default_project_config(machine_code, sheet_code, sort_order)
+    row = BaselinePageConfig.query.filter_by(
+        machine_code=machine_code, sheet_code=sheet_code, config_type="project"
+    ).first()
+    if not row:
+        return defaults
+    raw_config = json.loads(row.config_json or "{}")
+    validation = validate_project_config(machine_code, sheet_code, {**defaults, **raw_config})
+    return validation.data if validation.ok else defaults
+
+
+def get_project_config(machine_code: str, sheet_code: str, sort_order: int = 1) -> dict:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    return merge_project_config(machine_code, sheet_code, sort_order)
+
+
+def project_display_name(machine_code: str, sheet_code: str, project_config: dict | None = None) -> str:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    config = project_config if project_config is not None else get_project_config(machine_code, sheet_code)
+    return clean_text(config.get("label")) or clean_text(page_config(machine_code, sheet_code).get("label")) or sheet_code
+
+
+def field_template_display_name(machine_code: str, sheet_code: str, column_config: dict | None = None) -> str:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    config = column_config if column_config is not None else get_page_config(machine_code, sheet_code, "columns")
+    return clean_text(config.get("template_name")) or f"{page_config(machine_code, sheet_code).get('label', sheet_code)} 字段模板"
+
+
+def save_project_config(machine_code: str, sheet_code: str, payload: dict) -> ServiceResult:
+    validation = validate_project_config(machine_code, sheet_code, payload)
+    if not validation.ok:
+        return validation
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    config = save_page_config(machine_code, sheet_code, "project", validation.data)
+    return ServiceResult(True, {"config": config})
+
+
+def reset_project_config(machine_code: str, sheet_code: str) -> ServiceResult:
+    try:
+        machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    except KeyError:
+        return ServiceResult(False, error="Unsupported page")
+    row = BaselinePageConfig.query.filter_by(
+        machine_code=machine_code, sheet_code=sheet_code, config_type="project"
+    ).first()
+    if row:
+        db.session.delete(row)
+        db.session.commit()
+    return ServiceResult(True, {"config": default_project_config(machine_code, sheet_code)})
+
+
+def archive_project_config(machine_code: str, sheet_code: str) -> ServiceResult:
+    try:
+        machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    except KeyError:
+        return ServiceResult(False, error="Unsupported page")
+    config = get_project_config(machine_code, sheet_code)
+    config.update(
+        {
+            "enabled": False,
+            "archived": True,
+            "archived_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        }
+    )
+    return save_project_config(machine_code, sheet_code, config)
+
+
+def check_project_access(machine_code: str, sheet_code: str, action: str = "submit") -> ServiceResult:
+    try:
+        machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    except KeyError:
+        return ServiceResult(False, error="Unsupported page")
+    config = get_project_config(machine_code, sheet_code)
+    if config.get("archived"):
+        return ServiceResult(False, error="当前 Baseline 项目已归档")
+    if not config.get("enabled", True):
+        return ServiceResult(False, error="当前 Baseline 项目已停用")
+    action_flags = {
+        "submit": "allow_submit",
+        "import": "allow_import",
+        "trend": "allow_trend",
+    }
+    flag = action_flags.get(action)
+    if flag and not config.get(flag, True):
+        labels = {"submit": "提交", "import": "导入", "trend": "趋势查看"}
+        return ServiceResult(False, error=f"当前 Baseline 项目未开放{labels.get(action, action)}入口")
+    return ServiceResult(True, {"config": config})
+
+
+def project_condition_object(config: dict) -> str:
+    targets = [item for item in normalize_project_targets(config.get("targets")) if item.get("enabled", True)]
+    if not targets:
+        return "-"
+    return " / ".join(item["value"] for item in targets)
+
+
+def project_equipment_type(machine_code: str, module: dict) -> str:
+    if module.get("equipment_type"):
+        return clean_text(module.get("equipment_type"))
+    if machine_code in {*OFFLINE_BASELINE_MACHINES, "mla150"}:
+        return "涂胶显影 / 光刻胶"
+    if machine_code.startswith("dwl66"):
+        return "直写曝光设备"
+    if machine_code == "duv":
+        return "DUV 曝光设备"
+    if machine_code in {"ma8", "la200"}:
+        return "手动曝光设备"
+    return clean_text(module.get("module_label")) or "其他设备"
+
+
+def export_baseline_config_bundle() -> dict:
+    rows = BaselinePageConfig.query.order_by(
+        BaselinePageConfig.machine_code,
+        BaselinePageConfig.sheet_code,
+        BaselinePageConfig.config_type,
+    ).all()
+    return {
+        "version": 1,
+        "exported_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        "configs": [
+            {
+                "machine_code": row.machine_code,
+                "sheet_code": row.sheet_code,
+                "config_type": row.config_type,
+                "config": json.loads(row.config_json or "{}"),
+            }
+            for row in rows
+        ],
+    }
+
+
+def import_baseline_config_bundle(payload: dict) -> ServiceResult:
+    configs = payload.get("configs") if isinstance(payload, dict) else None
+    if not isinstance(configs, list):
+        return ServiceResult(False, error="Import file must include configs")
+
+    allowed_types = {
+        "columns",
+        "charts",
+        "tabs",
+        "calculations",
+        "trend_display",
+        "judgment_rules",
+        "recording_cycle",
+        "project",
+    }
+    validated: list[tuple[str, str, str, dict]] = []
+    for index, item in enumerate(configs, start=1):
+        if not isinstance(item, dict):
+            return ServiceResult(False, error=f"Config item {index} is invalid")
+        machine_code = clean_text(item.get("machine_code"))
+        sheet_code = clean_text(item.get("sheet_code"))
+        config_type = clean_text(item.get("config_type"))
+        config = item.get("config")
+        if config_type not in allowed_types:
+            return ServiceResult(False, error=f"Unsupported config type: {config_type}")
+        if not isinstance(config, dict):
+            return ServiceResult(False, error=f"Config payload for {machine_code}/{sheet_code}/{config_type} is invalid")
+        try:
+            machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+        except KeyError:
+            return ServiceResult(False, error=f"Unsupported page: {machine_code}/{sheet_code}")
+
+        if config_type == "columns":
+            validation = validate_column_config(machine_code, sheet_code, config)
+        elif config_type == "charts":
+            validation = validate_chart_config(machine_code, sheet_code, config)
+        elif config_type == "tabs":
+            validation = validate_tab_config(machine_code, sheet_code, config)
+        elif config_type == "calculations":
+            validation = validate_calculation_config(machine_code, sheet_code, config)
+        elif config_type == "trend_display":
+            validation = validate_trend_display_config(machine_code, sheet_code, config)
+        elif config_type == "judgment_rules":
+            validation = validate_judgment_rules_config(machine_code, sheet_code, config)
+        elif config_type == "project":
+            validation = validate_project_config(machine_code, sheet_code, config)
+        else:
+            validation = validate_recording_cycle_config(machine_code, sheet_code, config)
+        if not validation.ok:
+            return ServiceResult(False, error=f"{machine_code}/{sheet_code}/{config_type}: {validation.error}")
+        validated.append((machine_code, sheet_code, config_type, validation.data))
+
+    for machine_code, sheet_code, config_type, config in validated:
+        save_page_config(machine_code, sheet_code, config_type, config)
+    return ServiceResult(True, {"imported": len(validated)})
+
+
+def machine_copy_sources() -> list[dict]:
+    return [
+        {
+            "machine_code": machine_code,
+            "name": module.get("module_label", machine_code),
+            "project_count": len(module.get("sheets") or {}),
+        }
+        for machine_code, module in runtime_module_configs().items()
+        if machine_code != SYSTEM_MACHINE_CODE
+    ]
+
+
+def create_baseline_machine(payload: dict) -> ServiceResult:
+    machine_code = clean_code(payload.get("machine_code") or payload.get("code"))
+    module_label = clean_text(payload.get("module_label") or payload.get("name"))
+    equipment_type = clean_text(payload.get("equipment_type")) or "其他设备"
+    source_machine_code = clean_code(payload.get("source_machine_code"))
+    copy_config = parse_bool(payload.get("copy_config"), bool(source_machine_code))
+
+    if not machine_code:
+        return ServiceResult(False, error="Machine code is required")
+    if not re.match(r"^[a-z0-9][a-z0-9_-]{1,62}$", machine_code):
+        return ServiceResult(False, error="Machine code must use lowercase letters, numbers, hyphen or underscore")
+    if machine_code in runtime_module_configs():
+        return ServiceResult(False, error="Machine code already exists")
+    if not module_label:
+        module_label = machine_code
+
+    if source_machine_code:
+        source_module = runtime_module_configs().get(source_machine_code)
+        if not source_module:
+            return ServiceResult(False, error="Source machine not found")
+        sheets = [
+            {
+                "sheet_code": sheet_code,
+                "label": sheet.get("label") or sheet_code,
+                "title": sheet.get("title") or f"{sheet.get('label', sheet_code)} Baseline",
+                "targets": sheet.get("targets") or [],
+            }
+            for sheet_code, sheet in (source_module.get("sheets") or {}).items()
+        ]
+    else:
+        sheets = [
+            {
+                "sheet_code": clean_code(payload.get("sheet_code") or "default"),
+                "label": clean_text(payload.get("sheet_label") or "Default"),
+                "title": clean_text(payload.get("sheet_title") or "Default Baseline"),
+                "targets": normalize_project_targets(payload.get("targets")),
+            }
+        ]
+
+    sheets = [sheet for sheet in sheets if sheet.get("sheet_code")]
+    if not sheets:
+        return ServiceResult(False, error="At least one project is required")
+
+    registry = machine_registry_config()
+    machines = [item for item in registry.get("machines") or [] if isinstance(item, dict)]
+    machines.append(
+        {
+            "machine_code": machine_code,
+            "module_label": module_label,
+            "equipment_type": equipment_type,
+            "source_machine_code": source_machine_code,
+            "sheets": sheets,
+        }
+    )
+    registry["machines"] = machines
+    save_machine_registry_config(registry)
+
+    if source_machine_code and copy_config:
+        copied = copy_machine_page_configs(source_machine_code, machine_code)
+    else:
+        copied = seed_blank_machine_page_configs(machine_code)
+
+    return ServiceResult(
+        True,
+        {
+            "machine_code": machine_code,
+            "module_label": module_label,
+            "project_count": len(sheets),
+            "copied_configs": copied,
+            "url": f"/maintain/baseline-config?machine_code={machine_code}&tab=fields",
+        },
+    )
+
+
+def copy_machine_page_configs(source_machine_code: str, target_machine_code: str) -> int:
+    source_module = runtime_module_configs()[source_machine_code]
+    target_module = runtime_module_configs()[target_machine_code]
+    copied = 0
+    target_sheets = list((target_module.get("sheets") or {}).keys())
+    for source_sheet_code, target_sheet_code in zip((source_module.get("sheets") or {}).keys(), target_sheets):
+        for config_type in [
+            "columns",
+            "charts",
+            "tabs",
+            "calculations",
+            "trend_display",
+            "judgment_rules",
+            "recording_cycle",
+            "project",
+        ]:
+            config = json.loads(json.dumps(get_page_config(source_machine_code, source_sheet_code, config_type)))
+            if config_type == "project":
+                config["label"] = target_module["sheets"][target_sheet_code].get("label") or target_sheet_code
+            save_page_config(target_machine_code, target_sheet_code, config_type, config)
+            copied += 1
+    return copied
+
+
+def seed_blank_machine_page_configs(machine_code: str) -> int:
+    module = runtime_module_configs()[machine_code]
+    copied = 0
+    for sheet_code in (module.get("sheets") or {}):
+        save_page_config(machine_code, sheet_code, "project", default_project_config(machine_code, sheet_code))
+        copied += 1
+    return copied
 
 
 def get_judgment_rules_config(machine_code: str, sheet_code: str) -> dict:
@@ -561,12 +1124,14 @@ def default_config(machine_code: str, sheet_code: str, config_type: str) -> dict
         return default_judgment_rules_config(machine_code, sheet_code)
     if config_type == "recording_cycle":
         return default_recording_cycle_config(machine_code, sheet_code)
+    if config_type == "project":
+        return default_project_config(machine_code, sheet_code)
     return {}
 
 
 def default_judgment_rules_config(machine_code: str, sheet_code: str) -> dict:
     columns = all_columns(machine_code, sheet_code, {"columns": base_columns(machine_code, sheet_code)})
-    numeric_columns = [col for col in columns if col.get("type") in {"number", "percentage", "calculated"}]
+    numeric_columns = [col for col in columns if col.get("type") in NUMERIC_COLUMN_TYPES]
     field = "uni" if any(col["key"] == "uni" for col in numeric_columns) else numeric_columns[0]["key"] if numeric_columns else ""
     return {
         "rules": [
@@ -602,7 +1167,7 @@ def default_recording_cycle_config(machine_code: str, sheet_code: str) -> dict:
 
 def default_trend_display_config(machine_code: str, sheet_code: str) -> dict:
     columns = all_columns(machine_code, sheet_code, {"columns": base_columns(machine_code, sheet_code)})
-    numeric_columns = [col for col in columns if col.get("type") in {"number", "percentage", "calculated"}]
+    numeric_columns = [col for col in columns if col.get("type") in NUMERIC_COLUMN_TYPES]
     charts = default_chart_configs(machine_code, sheet_code)
     first_chart = charts[0] if charts else {}
     default_metric = clean_text(first_chart.get("y_field")) or (numeric_columns[0]["key"] if numeric_columns else "")
@@ -655,13 +1220,13 @@ def default_view_tabs(machine_code: str, sheet_code: str) -> list[dict]:
     column_keys = [col["key"] for col in columns if col.get("visible", True)]
     charts = default_chart_configs(machine_code, sheet_code)
     chart_ids = [chart["id"] for chart in charts]
-    if machine_code == "offline-inline":
-        base = [key for key in ["date", "machine", "model", "target"] if key in column_keys]
+    if machine_code in OFFLINE_BASELINE_MACHINES:
+        base = [key for key in ["date", "target"] if key in column_keys]
         points = [key for key in ["c", "tc", "t", "bc", "b", "lc", "l", "rc", "r"] if key in column_keys]
-        stats = [key for key in ["avg", "std", "range", "uni", "remark"] if key in column_keys]
+        stats = [key for key in ["uni", "average", "remark"] if key in column_keys]
         return [
             {"id": "overview", "label": "总览", "columns": [*base, *stats], "charts": chart_ids, "order": 1, "default": True},
-            {"id": "points", "label": "点位", "columns": [*base, *points], "charts": [], "order": 2},
+            {"id": "points", "label": "测点", "columns": [*base, *points], "charts": [], "order": 2},
             {"id": "stats", "label": "统计", "columns": [*base, *stats], "charts": chart_ids, "order": 3},
         ]
     return [
@@ -670,7 +1235,7 @@ def default_view_tabs(machine_code: str, sheet_code: str) -> list[dict]:
 
 
 def default_chart_configs(machine_code: str, sheet_code: str) -> list[dict]:
-    if MODULE_CONFIGS[machine_code]["builder"] in {"custom", "custom_split"}:
+    if module_config(machine_code)["builder"] in {"custom", "custom_split"}:
         config = page_config(machine_code, sheet_code)
         if "charts" in config:
             return [dict(chart) for chart in config["charts"]]
@@ -686,14 +1251,14 @@ def default_chart_configs(machine_code: str, sheet_code: str) -> list[dict]:
             }
         ]
 
-    if machine_code == "offline-inline":
+    if machine_code in OFFLINE_BASELINE_MACHINES:
         targets = page_config(machine_code, sheet_code)["targets"]
         return [
             {
                 "id": f"target-{target}",
                 "title": f"Target = {target}",
                 "x_field": "date",
-                "y_field": "avg",
+                "y_field": "average",
                 "filter_field": "target",
                 "filter_value": target,
                 "format": "decimal",
@@ -704,17 +1269,14 @@ def default_chart_configs(machine_code: str, sheet_code: str) -> list[dict]:
     if machine_code == "mla150" and sheet_code == "cd":
         return [
             {
-                "id": f"cd-{target.lower().replace('=', '-')}",
-                "title": f"{target} Trend",
+                "id": "cd-c-trend",
+                "title": "CD C Trend",
                 "x_field": "date",
-                "y_field": "avg",
-                "filter_field": "target",
-                "filter_value": target,
+                "y_field": "c",
                 "format": "decimal",
                 "enabled": True,
-                "order": index,
+                "order": 1,
             }
-            for index, target in enumerate(page_config(machine_code, sheet_code)["targets"], start=1)
         ]
 
     if machine_code == "mla150":
@@ -745,7 +1307,7 @@ def default_chart_configs(machine_code: str, sheet_code: str) -> list[dict]:
             }
         ]
 
-    if MODULE_CONFIGS[machine_code]["builder"] == "mla":
+    if module_config(machine_code)["builder"] == "mla":
         specs = [
             ("cd-trend", "CD Trend", "cd"),
             ("intensity-trend", "Intensity Trend", "intensity"),
@@ -806,7 +1368,7 @@ def create_record(machine_code: str, sheet_code: str, payload: dict, commit: boo
         value = payload.get(key)
         if clean_text(value) == "":
             data[key] = ""
-        elif col.get("type") in {"number", "percentage"}:
+        elif col.get("type") in PARSE_NUMBER_COLUMN_TYPES:
             data[key] = parse_number(value, key)
         else:
             data[key] = clean_text(value)
@@ -845,7 +1407,7 @@ def create_import_record(machine_code: str, sheet_code: str, payload: dict, colu
         value = payload.get(key)
         if clean_text(value) == "":
             data[key] = ""
-        elif col.get("type") in {"number", "percentage"}:
+        elif col.get("type") in PARSE_NUMBER_COLUMN_TYPES:
             data[key] = parse_number(value, key)
         else:
             data[key] = clean_text(value)
@@ -896,9 +1458,25 @@ def apply_calculation_rules(machine_code: str, sheet_code: str, payload: dict) -
         result_value = round(result, 6)
         values[output_field] = result_value
         row[output_field] = result_value
-        if output_type not in {"number", "percentage", "calculated"}:
+        if output_type not in NUMERIC_COLUMN_TYPES:
             values[output_field] = str(result_value)
     return ServiceResult(True, {"values": values, "warnings": warnings})
+
+
+def apply_configured_calculation_rules(machine_code: str, sheet_code: str, rows: list[dict]) -> list[dict]:
+    if not rows:
+        return rows
+    config = get_page_config(machine_code, sheet_code, "calculations")
+    if not any(rule.get("status") == "active" for rule in config.get("rules") or []):
+        return rows
+    output = []
+    for row in rows:
+        enriched = dict(row)
+        result = apply_calculation_rules(machine_code, sheet_code, enriched)
+        if result.ok:
+            enriched.update(result.data.get("values") or {})
+        output.append(enriched)
+    return output
 
 
 def calculation_context_from_payload(payload: dict, columns: list[dict]) -> dict:
@@ -910,7 +1488,7 @@ def calculation_context_from_payload(payload: dict, columns: list[dict]) -> dict
         value = payload.get(key)
         if clean_text(value) == "":
             continue
-        if col.get("type") in {"number", "percentage", "calculated"} or _looks_numeric(value):
+        if col.get("type") in NUMERIC_COLUMN_TYPES or _looks_numeric(value):
             context[key] = parse_number(value, key)
         else:
             context[key] = clean_text(value)
@@ -930,7 +1508,7 @@ def update_record(record: BaselineRecord, machine_code: str, sheet_code: str, pa
         value = payload.get(key)
         if clean_text(value) == "":
             data[key] = ""
-        elif col.get("type") in {"number", "percentage"}:
+        elif col.get("type") in PARSE_NUMBER_COLUMN_TYPES:
             data[key] = parse_number(value, key)
         else:
             data[key] = clean_text(value)
@@ -973,6 +1551,27 @@ def clean_text(value: Any) -> str:
     if value is None:
         return ""
     return str(value).strip()
+
+
+def clean_code(value: Any) -> str:
+    text = clean_text(value).lower()
+    text = re.sub(r"[^a-z0-9_-]+", "-", text)
+    return text.strip("-")
+
+
+def parse_bool(value: Any, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    text = clean_text(value).lower()
+    if text in BOOL_TRUE_VALUES:
+        return True
+    if text in BOOL_FALSE_VALUES:
+        return False
+    return default
 
 
 def record_to_row(record: BaselineRecord) -> dict:
@@ -1058,6 +1657,7 @@ def build_page_data(machine_code: str, sheet_code: str, filters: dict | None = N
     active_tab = active_view_tab(tabs, filters.get("view_tab"))
     columns = visible_columns(machine_code, sheet_code, column_config)
     rows = apply_calculated_columns(rows, columns)
+    rows = apply_configured_calculation_rules(machine_code, sheet_code, rows)
     rows = attach_judgment_status_to_rows(machine_code, sheet_code, rows)
     rows = apply_view_tab_row_filter(rows, active_tab)
     columns = apply_view_tab_columns(columns, active_tab)
@@ -1077,12 +1677,12 @@ def build_page_data(machine_code: str, sheet_code: str, filters: dict | None = N
         "active_view_tab": active_tab["id"] if active_tab else "",
         "filter_items": filter_items(machine_code, sheet_code),
         "chart_section_title": f"{module['module_label']} Metric Trends"
-        if machine_code != "offline-inline"
+        if machine_code not in OFFLINE_BASELINE_MACHINES
         else "AVG 趋势图（按 Target 分组）",
         "chart_layout": chart_config.get("layout", "2"),
         "y_axis_mode": "independent",
         "charts": charts,
-        "data_title": "数据明细" if machine_code == "offline-inline" else "Data Detail",
+        "data_title": "数据明细" if machine_code in OFFLINE_BASELINE_MACHINES else "Data Detail",
         "summary_chips": summary_chips(machine_code, sheet_code, rows, columns),
         "table_columns": columns,
         "all_columns": all_columns(machine_code, sheet_code, column_config),
@@ -1090,8 +1690,8 @@ def build_page_data(machine_code: str, sheet_code: str, filters: dict | None = N
         "deleted_columns": column_config.get("deleted_columns") or [],
         "rows": rows,
         "pagination": {
-            "total_label": f"共 {len(rows)} 条" if machine_code == "offline-inline" else f"{len(rows)} records",
-            "page_size_options": ["20 条 / 页", "50 条 / 页"] if machine_code == "offline-inline" else ["20 / page", "50 / page"],
+            "total_label": f"共 {len(rows)} 条" if machine_code in OFFLINE_BASELINE_MACHINES else f"{len(rows)} records",
+            "page_size_options": ["20 条 / 页", "50 条 / 页"] if machine_code in OFFLINE_BASELINE_MACHINES else ["20 / page", "50 / page"],
         },
     }
 
@@ -1106,11 +1706,11 @@ def build_submit_page_data(machine_code: str, sheet_code: str) -> dict:
     rows = apply_calculated_columns(list_rows(machine_code, sheet_code), columns)
     recent_rows = rows[:5]
     latest = recent_rows[0] if recent_rows else {}
-    numeric_columns = [col for col in columns if col.get("type") in {"number", "percentage", "calculated"}]
+    numeric_columns = [col for col in columns if col.get("type") in NUMERIC_COLUMN_TYPES]
     required_columns = [
         col
         for col in columns
-        if col.get("key") != "remark" and (col.get("system") or col.get("unique"))
+        if col.get("key") != "remark" and col.get("required")
     ]
     field_count = len([col for col in columns if col.get("key") != "remark"])
 
@@ -1118,7 +1718,7 @@ def build_submit_page_data(machine_code: str, sheet_code: str) -> dict:
         "machine_code": machine_code,
         "sheet_code": sheet_code,
         "module_label": module.get("module_label", machine_code),
-        "sheet_label": config.get("label", sheet_code),
+        "sheet_label": project_display_name(machine_code, sheet_code),
         "breadcrumb": breadcrumb(machine_code, sheet_code),
         "page_title": "Baseline 数据提交",
         "baseline_title": page_title(machine_code, sheet_code),
@@ -1126,7 +1726,7 @@ def build_submit_page_data(machine_code: str, sheet_code: str) -> dict:
         "evaluate_status_url": f"/baseline/api/{machine_code}/{sheet_code}/records/evaluate-status",
         "index_url": "/machine/baseline",
         "trend_url": f"/baseline/{machine_code}/{sheet_code}",
-        "field_template": f"{config.get('label', sheet_code)} 字段模板",
+        "field_template": field_template_display_name(machine_code, sheet_code, column_config),
         "condition_object": submit_condition_object(machine_code, sheet_code, recent_rows),
         "last_record": latest.get("date", "-") or "-",
         "status": "正常" if recent_rows else "待更新",
@@ -1143,33 +1743,25 @@ def build_submit_page_data(machine_code: str, sheet_code: str) -> dict:
 
 def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
     page_data = build_page_data(machine_code, sheet_code)
-    rows = page_data.get("rows") or []
     all_page_columns = page_data.get("all_columns") or page_data.get("table_columns") or []
+    rows = list_rows(machine_code, sheet_code)
+    rows = apply_calculated_columns(rows, all_page_columns)
+    rows = apply_configured_calculation_rules(machine_code, sheet_code, rows)
+    rows = attach_judgment_status_to_rows(machine_code, sheet_code, rows)
     column_lookup = column_by_key(all_page_columns)
+    chart_config = get_page_config(machine_code, sheet_code, "charts")
     trend_display = get_page_config(machine_code, sheet_code, "trend_display")
     trend_validation = validate_trend_display_config(machine_code, sheet_code, trend_display)
     trend_display = trend_validation.data if trend_validation.ok else default_trend_display_config(machine_code, sheet_code)
-    columns = [
-        column_lookup[key]
-        for key in trend_display.get("history_table_columns", [])
-        if key in column_lookup
-    ] or page_data.get("table_columns") or []
-    charts = page_data.get("charts") or []
+    columns = all_page_columns or page_data.get("table_columns") or []
     latest = rows[0] if rows else {}
     abnormal_count = len(
         [
             row
             for row in rows
-            if str(row.get("status", "")).strip() in {"异常", "NG", "abnormal", "warning"}
+            if trend_row_status(row) in {"abnormal", "warning", "NG", "异常", "寮傚父"}
         ]
     )
-    recipe_options = []
-    for key in ("recipe", "model", "target", "uv_type", "equipment", "data_type"):
-        values = sorted({str(row.get(key, "")).strip() for row in rows if str(row.get(key, "")).strip()})
-        if values:
-            recipe_options = [{"value": value, "label": value} for value in values]
-            break
-
     metric_options = []
     selectable_metrics = trend_display.get("selectable_metrics") or []
     for key in selectable_metrics:
@@ -1180,46 +1772,38 @@ def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
         metric_options = [
             {"value": col.get("key"), "label": col.get("label") or col.get("key")}
             for col in all_page_columns
-            if col.get("type") in {"number", "percentage", "calculated"}
+            if col.get("type") in NUMERIC_COLUMN_TYPES
         ]
     default_metric = trend_display.get("default_metric") or (metric_options[0]["value"] if metric_options else "")
-    chart_y_fields = {str(chart.get("y_field")) for chart in charts if chart.get("y_field")}
-    configured_charts = [
-        {
-            **chart,
-            "id": chart.get("y_field") or chart.get("id"),
-            "show_spec_lines": trend_display.get("show_spec_lines", True),
-            "show_abnormal_points": trend_display.get("show_abnormal_points", True),
-        }
-        for chart in charts
-        if not selectable_metrics or chart.get("y_field") in selectable_metrics
-    ]
-    for option in metric_options:
-        if option["value"] not in chart_y_fields:
-            col = column_lookup.get(option["value"])
-            if col:
-                configured_charts.append(
-                    {
-                        "id": option["value"],
-                        "title": f"{option['label']} Trend",
-                        "series_name": option["label"],
-                        "x_field": trend_display.get("x_axis_field") or "date",
-                        "y_field": option["value"],
-                        "format": "percentage" if col.get("type") == "percentage" else "decimal",
-                        "decimals": 2,
-                        "enabled": True,
-                        "show_spec_lines": trend_display.get("show_spec_lines", True),
-                        "show_abnormal_points": trend_display.get("show_abnormal_points", True),
-                    }
-                )
+    group_field = clean_text(trend_display.get("group_field") or "")
+    if not group_field:
+        for key in ("recipe", "model", "target", "uv_type", "equipment", "data_type"):
+            if any(str(row.get(key, "")).strip() for row in rows):
+                group_field = key
+                break
+    group_label = column_lookup.get(group_field, {}).get("label") or group_field or "分组指标"
+    group_options = []
+    if group_field:
+        values = sorted({str(row.get(group_field, "")).strip() for row in rows if str(row.get(group_field, "")).strip()})
+        group_options = [{"value": value, "label": value} for value in values]
+    configured_charts = build_grouped_trend_charts(
+        rows,
+        all_page_columns,
+        chart_config,
+        trend_display,
+        metric_options,
+        group_field,
+        "",
+        default_metric,
+    )
 
     page_data.update(
         {
             "page_title": "Baseline 趋势查看",
             "baseline_title": page_title(machine_code, sheet_code),
             "module_label": module_config(machine_code).get("module_label", machine_code),
-            "sheet_label": page_config(machine_code, sheet_code).get("label", sheet_code),
-            "field_template": f"{page_config(machine_code, sheet_code).get('label', sheet_code)} 字段模板",
+            "sheet_label": project_display_name(machine_code, sheet_code),
+            "field_template": field_template_display_name(machine_code, sheet_code),
             "condition_object": submit_condition_object(machine_code, sheet_code, rows),
             "record_count": len(rows),
             "abnormal_count": abnormal_count,
@@ -1230,7 +1814,10 @@ def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
             "export_url": f"/baseline/api/{machine_code}/{sheet_code}/export",
             "metric_options": metric_options,
             "default_metric": default_metric,
-            "recipe_options": recipe_options,
+            "recipe_options": group_options,
+            "group_field": group_field,
+            "group_label": group_label,
+            "group_options": group_options,
             "status_options": [
                 {"value": "正常", "label": "正常"},
                 {"value": "待更新", "label": "待更新"},
@@ -1238,11 +1825,208 @@ def build_trend_page_data(machine_code: str, sheet_code: str) -> dict:
             ],
             "charts": configured_charts,
             "table_columns": columns,
+            "rows": rows,
             "trend_display": trend_display,
             "show_remark_filter": trend_display.get("show_remark_filter", True),
         }
     )
     return page_data
+
+
+def filter_trend_page_data(page_data: dict, filters: dict | None = None) -> dict:
+    filters = filters or {}
+    rows = list(page_data.get("rows") or [])
+    date_range = clean_text(filters.get("date_range"))
+    group = clean_text(filters.get("group"))
+    metric = clean_text(filters.get("metric") or page_data.get("default_metric"))
+    group_field = clean_text(page_data.get("group_field"))
+    search = clean_text(filters.get("search")).lower()
+
+    if date_range and "~" in date_range:
+        start_text, end_text = [part.strip() for part in date_range.split("~", 1)]
+        start_date = parse_date(start_text) if start_text else None
+        end_date = parse_date(end_text) if end_text else None
+        if start_date:
+            rows = [row for row in rows if row.get("date") and parse_date(row["date"]) >= start_date]
+        if end_date:
+            rows = [row for row in rows if row.get("date") and parse_date(row["date"]) <= end_date]
+    if group and group_field:
+        rows = [row for row in rows if str(row.get(group_field, "")) == group]
+    if search:
+        rows = [row for row in rows if search in " ".join(str(value).lower() for value in row.values()).lower()]
+
+    table_columns = page_data.get("table_columns") or []
+    trend_display = page_data.get("trend_display") or {}
+    chart_config = get_page_config(page_data["machine_code"], page_data["sheet_code"], "charts")
+    metric_options = page_data.get("metric_options") or []
+    charts = build_grouped_trend_charts(
+        rows,
+        table_columns,
+        chart_config,
+        trend_display,
+        metric_options,
+        group_field,
+        group,
+        metric,
+    )
+    page_data = dict(page_data)
+    page_data.update({"rows": rows, "charts": charts, "record_count": len(rows)})
+    return page_data
+
+
+def build_grouped_trend_charts(
+    rows: list[dict],
+    columns: list[dict],
+    chart_config: dict,
+    trend_display: dict,
+    metric_options: list[dict],
+    group_field: str,
+    group_value: str,
+    metric: str,
+) -> list[dict]:
+    column_lookup = column_by_key(columns)
+    metric = metric or (metric_options[0].get("value") if metric_options else "")
+    metric_option = next((item for item in metric_options if item.get("value") == metric), None)
+    if not metric_option and metric:
+        metric_option = {"value": metric, "label": column_lookup.get(metric, {}).get("label") or metric}
+    if not metric_option:
+        return []
+
+    if group_field:
+        group_values = [group_value] if group_value else sorted(
+            {str(row.get(group_field, "")).strip() for row in rows if str(row.get(group_field, "")).strip()}
+        )
+    else:
+        group_values = [""]
+
+    charts = []
+    for value in group_values:
+        group_rows = [row for row in rows if str(row.get(group_field, "")).strip() == value] if group_field and value else rows
+        group_chart_config = trend_chart_config_for_group(chart_config, group_field, value)
+        built = build_charts(group_rows, columns, group_chart_config, ignore_chart_filters=True)
+        chart = next((item for item in built if clean_text(item.get("y_field")) == metric), None)
+        if not chart:
+            fallback = fallback_trend_chart(metric_option, column_lookup, trend_display)
+            chart = hydrate_trend_chart_from_rows(fallback, group_rows, group_field) if fallback else None
+        if not chart:
+            continue
+        chart = {
+            **chart,
+            "id": trend_chart_instance_id(metric, group_field, value),
+            "base_id": chart.get("id") or metric,
+            "title": trend_chart_title(chart, metric_option, group_field, value),
+            "group_field": group_field,
+            "group_value": value,
+            "metric": metric,
+            "show_spec_lines": trend_display.get("show_spec_lines", True),
+            "show_abnormal_points": trend_display.get("show_abnormal_points", True),
+        }
+        charts.append(chart)
+    return charts
+
+
+def trend_chart_instance_id(metric: str, group_field: str, group_value: str) -> str:
+    raw = "::".join([clean_text(metric), clean_text(group_field), clean_text(group_value)])
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", raw).strip("_") or clean_text(metric) or "trend"
+
+
+def trend_chart_title(chart: dict, metric_option: dict, group_field: str, group_value: str) -> str:
+    if group_field and group_value:
+        return f"{column_label_from_option(metric_option)} - {group_value}"
+    return chart.get("title") or f"{column_label_from_option(metric_option)} Trend"
+
+
+def column_label_from_option(option: dict) -> str:
+    return clean_text(option.get("label") or option.get("value") or "Trend")
+
+
+def hydrate_trend_chart_from_rows(chart: dict | None, rows: list[dict], group_field: str = "") -> dict | None:
+    if not chart:
+        return None
+    y_field = chart.get("y_field")
+    x_field = chart.get("x_field") or "date"
+    pairs = [
+        (
+            str(row.get(x_field, "")),
+            float(str(row.get(y_field, 0)).replace("%", "") or 0),
+            str(row.get("remark", "") or ""),
+            row.get("judgment_status", "normal"),
+            row.get("judgment_messages") or [],
+            row.get(group_field) or row.get("recipe") or row.get("target") or row.get("model") or row.get("equipment") or "",
+        )
+        for row in rows
+        if y_field and str(row.get(y_field, "")) != ""
+    ]
+    return {
+        **chart,
+        "dates": [item[0] for item in pairs],
+        "values": [item[1] for item in pairs],
+        "remarks": [item[2] for item in pairs],
+        "judgment_statuses": [item[3] for item in pairs],
+        "judgment_messages": [item[4] for item in pairs],
+        "recipes": [item[5] for item in pairs],
+    }
+
+
+def fallback_trend_chart(option: dict, column_lookup: dict, trend_display: dict) -> dict | None:
+    value = option.get("value")
+    col = column_lookup.get(value)
+    if not col:
+        return None
+    label = option.get("label") or value
+    number_format, decimals = column_number_format(col)
+    return {
+        "id": value,
+        "title": f"{label} Trend",
+        "series_name": label,
+        "x_field": trend_display.get("x_axis_field") or "date",
+        "y_field": value,
+        "format": number_format,
+        "decimals": decimals,
+        "enabled": True,
+        "show_spec_lines": trend_display.get("show_spec_lines", True),
+        "show_abnormal_points": trend_display.get("show_abnormal_points", True),
+    }
+
+
+def trend_chart_config_for_group(chart_config: dict, group_field: str = "", group_value: str = "") -> dict:
+    group_field = clean_text(group_field)
+    group_value = clean_text(group_value)
+    selected = []
+    fallback = []
+    for chart in chart_config.get("charts") or []:
+        filter_field = clean_text(chart.get("filter_field"))
+        filter_value = clean_text(chart.get("filter_value"))
+        if group_field and filter_field == group_field:
+            if group_value and filter_value == group_value:
+                selected.append(chart)
+            continue
+        fallback.append(chart)
+    return {
+        **chart_config,
+        "charts": selected or fallback,
+    }
+
+
+def dedupe_trend_charts(charts: list[dict]) -> list[dict]:
+    result = []
+    seen = set()
+    for chart in charts:
+        key = clean_text(chart.get("y_field") or chart.get("id"))
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        result.append(chart)
+    return result
+
+
+def trend_row_status(row: dict) -> str:
+    judgment_status = clean_text(row.get("judgment_status"))
+    if judgment_status:
+        return judgment_status
+    return clean_text(row.get("status"))
+
 
 def build_import_page_data(machine_code: str, sheet_code: str, preview: dict | None = None, result: dict | None = None, error: str = "") -> dict:
     machine_code, sheet_code = normalize_page(machine_code, sheet_code)
@@ -1253,10 +2037,10 @@ def build_import_page_data(machine_code: str, sheet_code: str, preview: dict | N
         "active_nav": "baseline",
         "machine_code": machine_code,
         "sheet_code": sheet_code,
-        "machine_name": MODULE_CONFIGS.get(machine_code, {}).get("module_label", machine_code),
+        "machine_name": runtime_module_configs().get(machine_code, {}).get("module_label", machine_code),
         "sheet_name": config.get("label", sheet_code),
         "condition_object": submit_condition_object(machine_code, sheet_code, rows),
-        "field_template": f"{config.get('label', sheet_code)} 字段模板",
+        "field_template": field_template_display_name(machine_code, sheet_code),
         "field_count": len(columns),
         "template_url": f"/maintain/baseline-config/import-template/{machine_code}/{sheet_code}",
         "submit_url": f"/baseline/{machine_code}/{sheet_code}/submit",
@@ -1271,7 +2055,13 @@ def build_import_page_data(machine_code: str, sheet_code: str, preview: dict | N
     }
 
 
-def build_baseline_config_workspace_data() -> dict:
+def build_baseline_config_workspace_data(
+    selected_machine_code: str = "",
+    selected_sheet_code: str = "",
+    selected_category: str = "",
+    selected_rule_id: str = "",
+    selected_tab: str = "",
+) -> dict:
     ensure_storage()
     machines = []
     projects = []
@@ -1283,7 +2073,7 @@ def build_baseline_config_workspace_data() -> dict:
     formula_fields = ["C", "TC", "T", "BC", "B", "LC", "L", "RC", "R"]
     example_formula = "ROUND((MAX(C,TC,T,BC,B,LC,L,RC,R)-MIN(C,TC,T,BC,B,LC,L,RC,R))/AVERAGE(C,TC,T,BC,B,LC,L,RC,R)*100,2)"
 
-    for machine_code, module in MODULE_CONFIGS.items():
+    for machine_code, module in runtime_module_configs().items():
         sheets = module.get("sheets") or {}
         machines.append(
             {
@@ -1310,21 +2100,52 @@ def build_baseline_config_workspace_data() -> dict:
             cycle_config = cycle_config.data if cycle_config.ok else default_recording_cycle_config(machine_code, sheet_code)
             calculated_columns = [col for col in columns if col.get("type") == "calculated"]
             config_rules = calculation_rule_items(machine_code, sheet_code, calculations_config, columns, sheet.get("label", sheet_code))
+            template_name = clean_text(columns_config.get("template_name")) or f"{sheet.get('label', sheet_code)} 字段模板"
+            project_sort_order = len(projects) + 1
+            project_overlay = get_project_config(machine_code, sheet_code, project_sort_order)
+            project_has_overlay = has_page_config(machine_code, sheet_code, "project")
             projects.append(
                 {
                     "machine_code": machine_code,
                     "sheet_code": sheet_code,
                     "machine_name": module.get("module_label", machine_code),
-                    "project_name": sheet.get("label", sheet_code),
-                    "template_name": f"{sheet.get('label', sheet_code)} 字段模板",
+                    "project_name": project_overlay.get("label") or sheet.get("label", sheet_code),
+                    "project_code": sheet_code,
+                    "default_project_name": sheet.get("label", sheet_code),
+                    "condition_object": project_condition_object(project_overlay),
+                    "template_name": template_name,
+                    "enabled": bool(project_overlay.get("enabled", True)),
+                    "archived": bool(project_overlay.get("archived")),
+                    "archived_at": project_overlay.get("archived_at") or "",
+                    "show_on_home": bool(project_overlay.get("show_on_home", True)),
+                    "allow_submit": bool(project_overlay.get("allow_submit", True)),
+                    "allow_import": bool(project_overlay.get("allow_import", True)),
+                    "allow_trend": bool(project_overlay.get("allow_trend", True)),
+                    "sort_order": int(project_overlay.get("sort_order") or project_sort_order),
+                    "targets": project_overlay.get("targets") or [],
+                    "source_label": "已覆盖" if project_has_overlay else "默认配置",
+                    "has_overlay": project_has_overlay,
+                    "default_config": default_project_config(machine_code, sheet_code, project_sort_order),
                     "field_count": len(columns),
                     "chart_count": len(charts_config.get("charts") or []),
                     "calculation_count": len(calculated_columns),
+                    "calculation_rule_count": len(config_rules),
+                    "judgment_rule_count": len(judgment_config.get("rules") or []),
+                    "cycle_configured": bool(cycle_config.get("enabled")),
+                    "trend_configured": bool(trend_display_config.get("default_metric")),
+                    "save_url": f"/baseline/api/{machine_code}/{sheet_code}/config/project",
+                    "archive_url": f"/baseline/api/{machine_code}/{sheet_code}/config/project/archive",
+                    "workbench_url": f"/maintain/baseline-config?machine_code={machine_code}&sheet_code={sheet_code}&tab={selected_tab}",
+                    "field_template_url": f"/maintain/baseline-config?category=templates&machine_code={machine_code}&sheet_code={sheet_code}",
+                    "calculation_url": f"/maintain/baseline-config?category=calculations&machine_code={machine_code}&sheet_code={sheet_code}",
+                    "judgment_url": f"/maintain/baseline-config?category=judgment&machine_code={machine_code}&sheet_code={sheet_code}",
+                    "cycle_url": f"/maintain/baseline-config?category=cycle&machine_code={machine_code}&sheet_code={sheet_code}",
+                    "trend_config_url": f"/maintain/baseline-config?category=trend&machine_code={machine_code}&sheet_code={sheet_code}",
                 }
             )
             field_templates.append(
                 {
-                    "name": f"{sheet.get('label', sheet_code)} 字段模板",
+                    "name": template_name,
                     "machine_name": module.get("module_label", machine_code),
                     "project_name": sheet.get("label", sheet_code),
                     "machine_code": machine_code,
@@ -1334,6 +2155,7 @@ def build_baseline_config_workspace_data() -> dict:
                     "field_count": len(columns),
                     "fields": field_template_fields(columns),
                     "export_url": f"/maintain/baseline-config/import-template/{machine_code}/{sheet_code}",
+                    "config_url": f"/maintain/baseline-config?category=templates&machine_code={machine_code}&sheet_code={sheet_code}",
                 }
             )
             trend_configs.append(
@@ -1355,9 +2177,11 @@ def build_baseline_config_workspace_data() -> dict:
                     "metrics": [
                         {"key": col["key"], "label": col.get("label") or col["key"]}
                         for col in columns
-                        if col.get("type") in {"number", "percentage", "calculated"}
+                        if col.get("type") in NUMERIC_COLUMN_TYPES
                     ],
                     "save_url": f"/baseline/api/{machine_code}/{sheet_code}/config/trend-display",
+                    "preview_url": f"/baseline/{machine_code}/{sheet_code}/trend",
+                    "config_url": f"/maintain/baseline-config?category=trend&machine_code={machine_code}&sheet_code={sheet_code}",
                 }
             )
             calculation_rules.extend(config_rules)
@@ -1390,33 +2214,169 @@ def build_baseline_config_workspace_data() -> dict:
     if not calculation_rules:
         calculation_rules = [
             {
+                "id": "dwl66_1_cd_uni",
                 "name": "CD Uni 计算",
                 "template": "CD九点测量 v1",
-                "output_field": "Uni",
-                "output_key": "uni",
-                "trigger": "提交前自动计算",
+                "template_key": "dwl66-1/cd",
+                "machine_code": "dwl66-1",
+                "sheet_code": "cd",
+                "output_field": "Avg",
+                "output_key": "avg",
+                "trigger": "before_submit",
+                "trigger_label": "提交前自动计算",
                 "status": "draft",
-                "formula": example_formula,
-                "fields": formula_fields,
+                "formula": "AVERAGE(TL3,T3,TR3,L3,C3,R3,BL3,B3,BR3)",
+                "fields": ["tl3", "t3", "tr3", "l3", "c3", "r3", "bl3", "b3", "br3", "avg", "max", "min"],
+                "save_url": "/baseline/api/dwl66-1/cd/config/calculations",
+                "config_url": "/maintain/baseline-config?category=calculations&rule_id=dwl66_1_cd_uni",
+                "test_url": "/baseline/api/dwl66-1/cd/config/calculations/test",
                 "draft": True,
             }
         ]
-
-    selected_rule = calculation_rules[0]
-    selected_template = field_templates[0] if field_templates else None
+    selected_category = clean_text(selected_category).lower()
+    selected_tab = clean_text(selected_tab).lower()
+    category_tab_map = {
+        "projects": "settings",
+        "templates": "fields",
+        "calculations": "calculations",
+        "judgment": "judgment",
+        "cycle": "cycle",
+        "trend": "trend",
+    }
+    if not selected_tab:
+        selected_tab = category_tab_map.get(selected_category, "fields")
+    if selected_tab not in {"fields", "calculations", "judgment", "trend", "cycle", "settings"}:
+        selected_tab = "fields"
+    selected_category = selected_category or "workbench"
+    selected_rule_id = clean_text(selected_rule_id)
+    selected_rule = next(
+        (rule for rule in calculation_rules if rule.get("id") == selected_rule_id),
+        calculation_rules[0],
+    )
+    if selected_rule:
+        calculation_rules = [selected_rule] + [
+            rule for rule in calculation_rules if rule.get("id") != selected_rule.get("id")
+        ]
+    selected_machine_code = clean_text(selected_machine_code).lower()
+    selected_sheet_code = clean_text(selected_sheet_code).lower()
+    project_machines = []
+    for machine in machines:
+        machine_code = machine["code"]
+        module = runtime_module_configs().get(machine_code, {})
+        machine_projects = [item for item in projects if item.get("machine_code") == machine_code]
+        project_machines.append(
+            {
+                "code": machine_code,
+                "machine_code": machine_code,
+                "name": machine.get("name") or machine_code,
+                "equipment_type": project_equipment_type(machine_code, module),
+                "project_count": len(machine_projects),
+                "enabled_count": sum(1 for item in machine_projects if item.get("enabled")),
+                "archived_count": sum(1 for item in machine_projects if item.get("archived")),
+                "overlay_count": sum(1 for item in machine_projects if item.get("has_overlay")),
+                "status": "正常",
+                "url": f"/maintain/baseline-config?machine_code={machine_code}&tab={selected_tab}",
+            }
+        )
+    project_groups_map: dict[str, list[dict]] = {}
+    for machine in project_machines:
+        project_groups_map.setdefault(machine["equipment_type"], []).append(machine)
+    project_groups = [
+        {"label": label, "machines": group}
+        for label, group in project_groups_map.items()
+    ]
+    selected_project_machine = next(
+        (
+            item
+            for item in project_machines
+            if item.get("code") == selected_machine_code or item.get("machine_code") == selected_machine_code
+        ),
+        project_machines[0] if project_machines else None,
+    )
+    selected_machine_projects = sorted(
+        [
+            item
+            for item in projects
+            if selected_project_machine and item.get("machine_code") == selected_project_machine.get("machine_code")
+        ],
+        key=lambda item: (item.get("sort_order") or 0, item.get("project_name") or ""),
+    )
+    selected_project = next(
+        (
+            item
+            for item in selected_machine_projects
+            if item.get("sheet_code") == selected_sheet_code
+        ),
+        selected_machine_projects[0] if selected_machine_projects else None,
+    )
+    if selected_project:
+        selected_machine_code = selected_project.get("machine_code") or selected_machine_code
+        selected_sheet_code = selected_project.get("sheet_code") or selected_sheet_code
+    selected_template = next(
+        (
+            item
+            for item in field_templates
+            if item.get("machine_code") == selected_machine_code and item.get("sheet_code") == selected_sheet_code
+        ),
+        field_templates[0] if field_templates else None,
+    )
+    if selected_template:
+        field_templates = [selected_template] + [
+            item
+            for item in field_templates
+            if not (
+                item.get("machine_code") == selected_template.get("machine_code")
+                and item.get("sheet_code") == selected_template.get("sheet_code")
+            )
+        ]
     selected_trend_config = next(
         (
             item
             for item in trend_configs
-            if item.get("machine_code") == "dwl66-1" and item.get("sheet_code") == "cd"
+            if item.get("machine_code") == selected_machine_code and item.get("sheet_code") == selected_sheet_code
         ),
-        trend_configs[0] if trend_configs else None,
+        next(
+            (
+                item
+                for item in trend_configs
+                if item.get("machine_code") == "dwl66-1" and item.get("sheet_code") == "cd"
+            ),
+            trend_configs[0] if trend_configs else None,
+        ),
     )
+    if selected_trend_config:
+        trend_configs = [selected_trend_config] + [
+            item
+            for item in trend_configs
+            if not (
+                item.get("machine_code") == selected_trend_config.get("machine_code")
+                and item.get("sheet_code") == selected_trend_config.get("sheet_code")
+            )
+        ]
+    selected_rule = next(
+        (
+            rule
+            for rule in calculation_rules
+            if (
+                (selected_rule_id and rule.get("id") == selected_rule_id)
+                or (
+                    not selected_rule_id
+                    and rule.get("machine_code") == selected_machine_code
+                    and rule.get("sheet_code") == selected_sheet_code
+                )
+            )
+        ),
+        selected_rule,
+    )
+    if selected_rule:
+        calculation_rules = [selected_rule] + [
+            rule for rule in calculation_rules if rule.get("id") != selected_rule.get("id")
+        ]
     selected_judgment_config = next(
         (
             item
             for item in judgment_configs
-            if item.get("machine_code") == "dwl66-1" and item.get("sheet_code") == "cd"
+            if item.get("machine_code") == selected_machine_code and item.get("sheet_code") == selected_sheet_code
         ),
         judgment_configs[0] if judgment_configs else None,
     )
@@ -1424,7 +2384,7 @@ def build_baseline_config_workspace_data() -> dict:
         (
             item
             for item in cycle_configs
-            if item.get("machine_code") == "dwl66-1" and item.get("sheet_code") == "cd"
+            if item.get("machine_code") == selected_machine_code and item.get("sheet_code") == selected_sheet_code
         ),
         cycle_configs[0] if cycle_configs else None,
     )
@@ -1432,17 +2392,35 @@ def build_baseline_config_workspace_data() -> dict:
         {"key": "machines", "label": "机台配置", "count": len(machines)},
         {"key": "projects", "label": "Baseline 项目", "count": len(projects)},
         {"key": "templates", "label": "字段模板", "count": len(field_templates)},
-        {"key": "calculations", "label": "计算规则", "count": len(calculation_rules), "active": True},
+        {"key": "calculations", "label": "计算规则", "count": len(calculation_rules)},
         {"key": "judgment", "label": "判定规则", "count": sum(item.get("rule_count", 0) for item in judgment_configs)},
         {"key": "cycle", "label": "记录周期", "count": len(cycle_configs)},
         {"key": "trend", "label": "趋势展示配置", "count": len(trend_configs)},
     ]
 
+    for category in categories:
+        category["active"] = category["key"] == selected_category
+
     return {
         "active_nav": "maintain",
+        "active_config_category": selected_category,
         "title": "数据维护",
         "subtitle": "维护机台、Baseline 项目、字段模板、计算规则和判定规则。",
         "categories": categories,
+        "project_groups": project_groups,
+        "project_machines": project_machines,
+        "selected_project_machine": selected_project_machine,
+        "selected_machine_projects": selected_machine_projects,
+        "selected_project": selected_project,
+        "selected_tab": selected_tab,
+        "config_tabs": [
+            {"key": "fields", "label": "字段维护"},
+            {"key": "calculations", "label": "计算公式"},
+            {"key": "judgment", "label": "判定规则"},
+            {"key": "trend", "label": "趋势图配置"},
+            {"key": "cycle", "label": "记录周期"},
+            {"key": "settings", "label": "项目设置"},
+        ],
         "calculation_rules": calculation_rules,
         "selected_rule": selected_rule,
         "field_templates": field_templates,
@@ -1483,7 +2461,7 @@ def calculation_rule_items(machine_code: str, sheet_code: str, config: dict, col
     available_fields = [
         col.get("key")
         for col in columns
-        if col.get("type") in {"number", "percentage", "calculated"} and col.get("key")
+        if col.get("type") in NUMERIC_COLUMN_TYPES and col.get("key")
     ]
     items = []
     for rule in rules:
@@ -1504,9 +2482,54 @@ def calculation_rule_items(machine_code: str, sheet_code: str, config: dict, col
                 "formula": normalize_formula_functions(clean_text(rule.get("formula"))),
                 "fields": available_fields,
                 "save_url": f"/baseline/api/{machine_code}/{sheet_code}/config/calculations",
+                "config_url": f"/maintain/baseline-config?category=calculations&rule_id={clean_text(rule.get('id')) or f'{machine_code}_{sheet_code}_{output_key}'.replace('-', '_')}",
+                "test_url": f"/baseline/api/{machine_code}/{sheet_code}/config/calculations/test",
             }
         )
     return items
+
+
+def test_calculation_rule(machine_code: str, sheet_code: str, payload: dict) -> ServiceResult:
+    machine_code, sheet_code = normalize_page(machine_code, sheet_code)
+    formula = normalize_formula_functions(clean_text(payload.get("formula")))
+    output_field = clean_text(payload.get("output_field")).lower()
+    inputs = payload.get("inputs") if isinstance(payload.get("inputs"), dict) else {}
+    if not formula:
+        return ServiceResult(False, error="Calculation formula is required")
+    if not output_field:
+        return ServiceResult(False, error="Calculation output field is required")
+    validation = validate_formula_syntax(formula)
+    if not validation.ok:
+        return validation
+    columns = all_columns(machine_code, sheet_code, get_page_config(machine_code, sheet_code, "columns"))
+    field_keys = {col["key"] for col in columns}
+    dependencies = formula_dependencies(formula)
+    unknown = sorted(dep for dep in dependencies if dep not in field_keys)
+    if unknown:
+        return ServiceResult(False, error=f"Unknown formula field: {', '.join(unknown)}")
+    context = {}
+    for key, value in inputs.items():
+        if clean_text(value) == "":
+            continue
+        try:
+            context[clean_text(key)] = parse_number(value, clean_text(key))
+        except ValueError as exc:
+            return ServiceResult(False, error=str(exc))
+    missing = sorted(dep for dep in dependencies if dep not in context)
+    if missing:
+        return ServiceResult(False, error=f"Calculation dependencies missing: {', '.join(missing)}")
+    try:
+        result = round(safe_formula_eval(formula, context), 6)
+    except Exception as exc:
+        return ServiceResult(False, error=f"Calculation failed: {exc}")
+    return ServiceResult(
+        True,
+        {
+            "result": result,
+            "output_field": output_field,
+            "dependencies": sorted(dependencies),
+        },
+    )
 
 
 def calculation_trigger_label(trigger: str | None) -> str:
@@ -1565,7 +2588,7 @@ def import_template_headers(machine_code: str, sheet_code: str) -> list[str]:
 
     add_header("Date")
     if any(col.get("key") == "recipe" for col in columns):
-        add_header("Recipe / 型号")
+        add_header("Recipe / 鍨嬪彿")
     for col in columns:
         if not import_field_editable(col):
             continue
@@ -1584,7 +2607,7 @@ def export_blank_import_template(machine_code: str, sheet_code: str) -> bytes:
     note = [
         "填写数据后再批量导入；必填字段："
         + "、".join(dict.fromkeys(required_labels))
-        + "；自动计算字段不填写；重复记录将跳过，不覆盖已有数据。"
+        + "；自动计算字段不用填写；重复记录将跳过，不覆盖已有数据。"
     ]
     note.extend([""] * max(0, len(headers) - 1))
     return write_xlsx([headers, note])
@@ -1605,7 +2628,7 @@ def submit_condition_object(machine_code: str, sheet_code: str, rows: list[dict]
 def recent_record_columns(columns: list[dict]) -> list[dict]:
     keys = ["date", "recipe", "target", "uv_type", "equipment", "data_type"]
     selected = [col for key in keys for col in columns if col.get("key") == key]
-    numeric = [col for col in columns if col.get("type") in {"calculated", "percentage", "number"} and col.get("key") not in {c.get("key") for c in selected}]
+    numeric = [col for col in columns if col.get("type") in NUMERIC_COLUMN_TYPES and col.get("key") not in {c.get("key") for c in selected}]
     selected.extend(numeric[:2])
     if not any(col.get("key") == "remark" for col in selected):
         selected.extend([col for col in columns if col.get("key") == "remark"])
@@ -1728,7 +2751,7 @@ def apply_view_tab_charts(charts: list[dict], tab: dict | None) -> list[dict]:
 
 def page_title(machine_code: str, sheet_code: str) -> str:
     config = page_config(machine_code, sheet_code)
-    if machine_code == "offline-inline":
+    if machine_code in OFFLINE_BASELINE_MACHINES:
         return "Resist Baseline"
     if machine_code in {"dwl66-1", "dwl66-2"}:
         return f"{module_config(machine_code)['module_label']} {config['title_suffix']}"
@@ -1736,19 +2759,19 @@ def page_title(machine_code: str, sheet_code: str) -> str:
 
 
 def breadcrumb(machine_code: str, sheet_code: str) -> str:
-    if machine_code == "offline-inline":
-        return f"Baseline / Offline & Inline / {page_config(machine_code, sheet_code)['label']}"
+    if machine_code in OFFLINE_BASELINE_MACHINES:
+        return f"Baseline / {module_config(machine_code)['module_label']} / {page_config(machine_code, sheet_code)['label']}"
     return f"Baseline / {module_config(machine_code)['module_label']} / {page_config(machine_code, sheet_code)['label']}"
 
 
 def filter_items(machine_code: str, sheet_code: str) -> list[dict]:
     config = page_config(machine_code, sheet_code)
-    if machine_code == "offline-inline":
-        sheet_labels = [c["label"] for c in OFFLINE_INLINE_SHEET_CONFIGS.values()]
+    if machine_code in OFFLINE_BASELINE_MACHINES:
+        sheet_labels = [c["label"] for c in module_config(machine_code)["sheets"].values()]
         return [
             {"type": "select", "label": "Sheet:", "aria_label": "Sheet", "options": sheet_labels, "value": config["label"], "class": "bv2-field--sheet"},
             {"type": "readonly", "label": "日期:", "aria_label": "日期", "value": ""},
-            {"type": "select", "label": "Y轴模式:", "aria_label": "Y轴模式", "options": ["独立", "统一"], "value": "独立", "class": "bv2-field--select"},
+            {"type": "select", "label": "Y轴模式", "aria_label": "Y轴模式", "options": ["独立", "统一"], "value": "独立", "class": "bv2-field--select"},
             {"type": "search", "aria_label": "搜索", "placeholder": "搜索指标 / 机台 / 备注"},
         ]
     if machine_code == "mla150" and sheet_code == "cd":
@@ -1771,7 +2794,7 @@ def filter_items(machine_code: str, sheet_code: str) -> list[dict]:
             {"type": "select", "label": "Y-axis mode:", "aria_label": "Y-axis mode", "options": ["Independent", "Unified"], "value": "Independent", "class": "bv2-field--select"},
             {"type": "search", "aria_label": "Search", "placeholder": "Search remark"},
         ]
-    if MODULE_CONFIGS[machine_code]["builder"] in {"custom", "custom_split"}:
+    if module_config(machine_code)["builder"] in {"custom", "custom_split"}:
         search_targets = {
             "particle-size": "equipment / remark",
             "ma8": "UV type / remark",
@@ -1819,7 +2842,7 @@ def all_columns(machine_code: str, sheet_code: str, column_config: dict | None =
             next_col.setdefault("order", len(result) + 1)
             next_col.setdefault("visible", True)
             next_col.setdefault("export", True)
-            result.append(next_col)
+            result.append(normalize_required_column(next_col))
         for col in saved:
             if col.get("key") in deleted or col.get("key") in obsolete or col.get("key") in base:
                 continue
@@ -1827,8 +2850,8 @@ def all_columns(machine_code: str, sheet_code: str, column_config: dict | None =
             merged.setdefault("order", len(result) + 1)
             merged.setdefault("visible", True)
             merged.setdefault("export", True)
-            result.append(merged)
-        return result
+            result.append(normalize_required_column(merged))
+        return sorted(result, key=lambda col: int(col.get("order") or 999))
 
     result: list[dict] = []
     for index, col in enumerate(saved):
@@ -1840,7 +2863,7 @@ def all_columns(machine_code: str, sheet_code: str, column_config: dict | None =
         merged.setdefault("order", index + 1)
         merged.setdefault("visible", True)
         merged.setdefault("export", True)
-        result.append(merged)
+        result.append(normalize_required_column(merged))
     if not has_saved_config:
         existing = {col["key"] for col in result}
         for col in base.values():
@@ -1849,8 +2872,15 @@ def all_columns(machine_code: str, sheet_code: str, column_config: dict | None =
                 col.setdefault("order", len(result) + 1)
                 col.setdefault("visible", True)
                 col.setdefault("export", True)
-                result.append(col)
+                result.append(normalize_required_column(col))
     return sorted(result, key=lambda col: int(col.get("order") or 999))
+
+
+def normalize_required_column(col: dict) -> dict:
+    key = col.get("key")
+    if key in {"date", "record_date"} and "required" not in col:
+        col = {**col, "required": True}
+    return col
 
 
 def obsolete_column_keys(machine_code: str, sheet_code: str) -> set[str]:
@@ -1878,7 +2908,7 @@ def visible_columns(machine_code: str, sheet_code: str, column_config: dict) -> 
 
 
 def numeric_column_keys(columns: list[dict]) -> set[str]:
-    return {col["key"] for col in columns if col.get("type") in {"number", "percentage", "calculated"}}
+    return {col["key"] for col in columns if col.get("type") in NUMERIC_COLUMN_TYPES}
 
 
 def column_label_lookup(columns: list[dict]) -> dict[str, str]:
@@ -1970,7 +3000,13 @@ def _looks_numeric(value: Any) -> bool:
         return False
 
 
-def build_charts(rows: list[dict], columns: list[dict], chart_config: dict, y_axis_mode: str = "independent") -> list[dict]:
+def build_charts(
+    rows: list[dict],
+    columns: list[dict],
+    chart_config: dict,
+    y_axis_mode: str = "independent",
+    ignore_chart_filters: bool = False,
+) -> list[dict]:
     columns_by_key = {col["key"]: col for col in columns}
     numeric_keys = numeric_column_keys(columns)
     charts = []
@@ -1982,7 +3018,7 @@ def build_charts(rows: list[dict], columns: list[dict], chart_config: dict, y_ax
         if y_field not in numeric_keys:
             continue
         chart_rows = rows
-        if chart.get("filter_field"):
+        if chart.get("filter_field") and not ignore_chart_filters:
             chart_rows = [
                 row for row in chart_rows if str(row.get(chart["filter_field"], "")) == str(chart.get("filter_value", ""))
             ]
@@ -2016,6 +3052,7 @@ def build_charts(rows: list[dict], columns: list[dict], chart_config: dict, y_ax
             parsed = parse_optional_number(chart.get(key))
             if parsed is not None:
                 mark_lines.append({"name": name, "value": parsed, "color": color})
+        column_format, column_decimals = column_number_format(columns_by_key.get(y_field, {}))
         chart_data = {
             "id": chart.get("id") or f"{y_field}-trend",
             "title": chart.get("title") or columns_by_key.get(y_field, {}).get("label", y_field),
@@ -2030,8 +3067,8 @@ def build_charts(rows: list[dict], columns: list[dict], chart_config: dict, y_ax
             "y_min": parse_optional_number(y_min),
             "y_max": parse_optional_number(y_max),
             "y_step": parse_optional_number(chart.get("y_step")),
-            "format": chart.get("format", "decimal"),
-            "decimals": int(chart.get("decimals", 2) or 2),
+            "format": chart.get("format") or column_format,
+            "decimals": int(chart.get("decimals", column_decimals) if chart.get("decimals", column_decimals) is not None else column_decimals),
             "x_field": x_field,
             "y_field": y_field,
             "filter_field": chart.get("filter_field", ""),
@@ -2081,9 +3118,24 @@ def parse_optional_number(value: Any) -> float | None:
     return parse_number(value, "value")
 
 
+def column_number_format(column: dict | None) -> tuple[str, int]:
+    column_type = clean_text((column or {}).get("type") or "")
+    if column_type == "percent":
+        return "percent", 2
+    if column_type == "percentage":
+        return "percentage", 2
+    if column_type == "float-0":
+        return "decimal", 1
+    if column_type == "float-00":
+        return "decimal", 2
+    if column_type == "float-000":
+        return "decimal", 3
+    return "decimal", 2
+
+
 def summary_chips(machine_code: str, sheet_code: str, rows: list[dict], columns: list[dict]) -> list[dict]:
-    numeric_cols = [col for col in columns if col.get("type") in {"number", "percentage", "calculated"}]
-    if machine_code == "offline-inline":
+    numeric_cols = [col for col in columns if col.get("type") in NUMERIC_COLUMN_TYPES]
+    if machine_code in OFFLINE_BASELINE_MACHINES:
         return [
             {"label": "AVG", "value": format_avg(rows, "avg")},
             {"label": "STD", "value": format_avg(rows, "std")},
@@ -2136,16 +3188,8 @@ def latest_value(rows: list[dict], key: str) -> str:
 def validate_payload(machine_code: str, sheet_code: str, payload: dict) -> ServiceResult:
     machine_code, sheet_code = normalize_page(machine_code, sheet_code)
     try:
-        if machine_code in {"dwl66-1", "dwl66-2", "duv", "particle-size", "ma8", "la200", "ellipsometer"} and not clean_text(payload.get("date") or payload.get("record_date")):
-            return ServiceResult(False, error="Date is required")
         if payload.get("date") or payload.get("record_date"):
             parse_date(payload.get("date") or payload.get("record_date"))
-        if machine_code == "particle-size" and not clean_text(payload.get("equipment")):
-            return ServiceResult(False, error="Equipment is required")
-        if machine_code in {"ma8", "la200"} and not clean_text(payload.get("uv_type")):
-            return ServiceResult(False, error="UV_Type is required")
-        if machine_code == "ellipsometer" and not clean_text(payload.get("data_type")):
-            return ServiceResult(False, error="Data_type is required")
         for col in all_columns(machine_code, sheet_code):
             value = payload.get(col["key"])
             if col.get("type") == "calculated" or col.get("source") == "calculated":
@@ -2154,7 +3198,7 @@ def validate_payload(machine_code: str, sheet_code: str, payload: dict) -> Servi
                 return ServiceResult(False, error=f"{col.get('label', col['key'])} is required")
             if clean_text(value) == "":
                 continue
-            if col.get("type") in {"number", "percentage"}:
+            if col.get("type") in PARSE_NUMBER_COLUMN_TYPES:
                 parse_number(value, col["key"])
     except ValueError as exc:
         return ServiceResult(False, error=str(exc))
@@ -2427,7 +3471,7 @@ def import_preview_columns(machine_code: str, sheet_code: str) -> list[dict]:
         and import_field_editable(col)
     ][:4]
     calculated = [
-        {**col, "label": f"{col.get('label') or col.get('key')}（自动计算）"}
+        {**col, "label": f"{col.get('label') or col.get('key')}锛堣嚜鍔ㄨ绠楋級"}
         for col in columns
         if col.get("key") not in {"date", "record_date", "recipe", "remark"}
         and (col.get("type") == "calculated" or col.get("source") == "calculated")
@@ -2487,14 +3531,14 @@ def normalize_single_project_import_row(machine_code: str, sheet_code: str, raw_
         mapped = labels.get(header.lower())
         if not mapped:
             if clean_text(value):
-                warnings.append(f"未知列已忽略: {header}")
+                warnings.append(f"未知导入列: {header}")
             continue
         col = columns_by_key.get(mapped)
         if col and import_field_ignored(col):
             if clean_text(value):
-                warnings.append(f"非导入字段已忽略: {header}")
+                warnings.append(f"闈炲鍏ュ瓧娈靛凡蹇界暐: {header}")
             continue
-        if mapped == "recipe" and header.lower() == "recipe / 型号":
+        if mapped == "recipe" and header.lower() == "recipe / 鍨嬪彿":
             normalized[mapped] = value
         else:
             normalized[mapped] = value
@@ -2517,7 +3561,7 @@ def validate_single_project_import_row(machine_code: str, sheet_code: str, row: 
             value = row.get(key)
             if import_field_required(col) and not clean_text(value):
                 errors.append(f"{col.get('label', key)} is required")
-            if clean_text(value) and col.get("type") in {"number", "percentage"}:
+            if clean_text(value) and col.get("type") in PARSE_NUMBER_COLUMN_TYPES:
                 parse_number(value, key)
     except ValueError as exc:
         errors.append(str(exc))
@@ -2549,10 +3593,10 @@ def import_header_labels(machine_code: str, sheet_code: str, columns: list[dict]
 def import_field_required(col: dict) -> bool:
     key = col.get("key")
     if key in {"date", "record_date", "remark"} or col.get("type") == "calculated":
-        return False
+        return bool(col.get("required")) if key in {"date", "record_date"} else False
     if col.get("source") == "calculated" or col.get("importable") is False:
         return False
-    return bool(col.get("required", col.get("unique") or (col.get("system") and key != "remark")))
+    return bool(col.get("required"))
 
 
 def import_field_ignored(col: dict) -> bool:
@@ -2644,18 +3688,18 @@ def import_aliases(machine_code: str, sheet_code: str) -> dict[str, str]:
         "日期": "date",
         "备注": "remark",
         "remark": "remark",
-        "type": "model" if machine_code == "offline-inline" else "type",
+        "type": "model" if machine_code in OFFLINE_BASELINE_MACHINES else "type",
     }
     aliases = dict(common)
     if machine_code == "particle-size":
         aliases.update(
             {
-                "设备": "equipment",
+                "璁惧": "equipment",
                 "equipment": "equipment",
-                "新增颗粒(<10um)": "particle_lt_10um",
+                "鏂板棰楃矑(<10um)": "particle_lt_10um",
                 "new particles (<10um)": "particle_lt_10um",
                 "particle_lt_10um": "particle_lt_10um",
-                "新增颗粒(>10um)": "particle_gt_10um",
+                "鏂板棰楃矑(>10um)": "particle_gt_10um",
                 "new particles (>10um)": "particle_gt_10um",
                 "particle_gt_10um": "particle_gt_10um",
             }
@@ -2671,7 +3715,7 @@ def import_aliases(machine_code: str, sheet_code: str) -> dict[str, str]:
                 "std_thickness": "data_type",
             }
         )
-    if machine_code == "offline-inline":
+    if machine_code in OFFLINE_BASELINE_MACHINES:
         aliases.update({"machine": "machine", "机台": "machine", "型号": "model"})
     if machine_code == "mla150" and sheet_code == "cd":
         aliases.update(
@@ -2713,12 +3757,21 @@ def delete_column(machine_code: str, sheet_code: str, field_key: str) -> Service
     target = next((col for col in columns if col["key"] == field_key), None)
     if not target:
         return ServiceResult(False, error="Column not found")
+    if target.get("system"):
+        return ServiceResult(False, error="系统字段不能删除")
 
     for col in columns:
         if col.get("type") == "calculated" and col.get("key") != field_key:
             dependencies = formula_dependencies(col.get("formula") or "")
             if field_key in dependencies:
                 return ServiceResult(False, error="Cannot delete column: calculated column formula still references this field")
+
+    records = BaselineRecord.query.filter_by(machine_code=machine_code, sheet_code=sheet_code).all()
+    for record in records:
+        data = json.loads(record.data_json or "{}")
+        value = data.get(field_key)
+        if value not in (None, ""):
+            return ServiceResult(False, error="字段已有历史数据，不能删除")
 
     deleted = set(columns_config.get("deleted_columns") or [])
     deleted.add(field_key)
@@ -2729,21 +3782,12 @@ def delete_column(machine_code: str, sheet_code: str, field_key: str) -> Service
         machine_code,
         sheet_code,
         "columns",
-        {"columns": next_columns, "deleted_columns": sorted(deleted)},
+        {
+            "template_name": columns_config.get("template_name"),
+            "columns": next_columns,
+            "deleted_columns": sorted(deleted),
+        },
     )
-
-    records = BaselineRecord.query.filter_by(machine_code=machine_code, sheet_code=sheet_code).all()
-    for record in records:
-        if field_key in {"date", "record_date"}:
-            record.record_date = None
-        elif field_key == "recipe":
-            record.recipe = None
-        elif field_key == "remark":
-            record.remark = None
-        data = json.loads(record.data_json or "{}")
-        if field_key in data:
-            data.pop(field_key, None)
-            record.data_json = json.dumps(data, ensure_ascii=False)
     db.session.commit()
     return ServiceResult(True, {"field_key": field_key, "display_name": target.get("label", field_key)})
 
@@ -2920,24 +3964,32 @@ WORKBOOK_RELS_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 
 def validate_column_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
-    columns = config.get("columns")
+    columns = config.get("columns", config.get("fields"))
     if not isinstance(columns, list):
         return ServiceResult(False, error="Column config must include columns")
     deleted_columns = config.get("deleted_columns") or []
+    template_name = clean_text(config.get("template_name"))
+    if template_name and len(template_name) > 80:
+        return ServiceResult(False, error="Template name is too long")
     columns = normalize_column_order(columns)
-    allowed_types = {"date", "text", "number", "percentage", "select", "calculated"}
+    allowed_types = {"date", "text", "number", "percentage", "percent", "float-0", "float-00", "float-000", "select", "calculated"}
     allowed_sources = {"manual", "system", "calculated"}
     seen_keys = set()
     for index, col in enumerate(columns, start=1):
-        col["order"] = index
+        try:
+            col["order"] = int(col.get("order") or col.get("sort_order") or index)
+        except (TypeError, ValueError):
+            return ServiceResult(False, error="Column order must be numeric")
+        if col["order"] < 1:
+            return ServiceResult(False, error="Column order must be positive")
         col["label"] = clean_text(col.get("label"))
         col["type"] = clean_text(col.get("type") or "text")
         col["unit"] = clean_text(col.get("unit"))
-        col["visible"] = bool(col.get("visible", True))
-        col["export"] = bool(col.get("export", True))
-        col["required"] = bool(col.get("required", False))
-        col["importable"] = bool(col.get("importable", True))
-        col["system"] = bool(col.get("system", False))
+        col["visible"] = parse_bool(col.get("visible"), True)
+        col["export"] = parse_bool(col.get("export"), True)
+        col["required"] = parse_bool(col.get("required"), False)
+        col["importable"] = parse_bool(col.get("importable"), True)
+        col["system"] = parse_bool(col.get("system"), False)
         col["source"] = clean_text(col.get("source") or ("calculated" if col["type"] == "calculated" else "system" if col["system"] else "manual"))
         key = col.get("key", "")
         if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key):
@@ -2963,7 +4015,10 @@ def validate_column_config(machine_code: str, sheet_code: str, config: dict) -> 
                     safe_formula_eval(col.get("formula", ""), {c["key"]: 1 for c in all_columns(machine_code, sheet_code)})
                 except Exception as exc:
                     return ServiceResult(False, error=f"Invalid formula: {exc}")
-    return ServiceResult(True, {"columns": columns, "deleted_columns": deleted_columns})
+    result = {"columns": columns, "deleted_columns": deleted_columns}
+    if template_name:
+        result["template_name"] = template_name
+    return ServiceResult(True, result)
 
 
 def validate_calculation_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
@@ -3074,9 +4129,9 @@ def validate_trend_display_config(machine_code: str, sheet_code: str, config: di
             "selectable_metrics": selectable_metrics,
             "x_axis_field": x_axis_field,
             "group_field": group_field,
-            "show_spec_lines": bool(config.get("show_spec_lines", True)),
-            "show_abnormal_points": bool(config.get("show_abnormal_points", True)),
-            "show_remark_filter": bool(config.get("show_remark_filter", True)),
+            "show_spec_lines": parse_bool(config.get("show_spec_lines"), True),
+            "show_abnormal_points": parse_bool(config.get("show_abnormal_points"), True),
+            "show_remark_filter": parse_bool(config.get("show_remark_filter"), True),
             "history_table_columns": history_columns,
         },
     )
@@ -3290,7 +4345,7 @@ def validate_judgment_rules_config(machine_code: str, sheet_code: str, config: d
         operator = clean_text(rule.get("operator"))
         level = clean_text(rule.get("level") or "warning")
         message = clean_text(rule.get("message"))
-        enabled = bool(rule.get("enabled", True))
+        enabled = parse_bool(rule.get("enabled"), True)
         if not rule_id:
             return ServiceResult(False, error="Judgment rule id is required")
         if not re.match(r"^[A-Za-z_][A-Za-z0-9_-]*$", rule_id):
@@ -3373,7 +4428,7 @@ def validate_recording_cycle_config(machine_code: str, sheet_code: str, config: 
                 "timezone": timezone,
             },
             "status_when_overdue": status_when_overdue,
-            "enabled": bool(config.get("enabled", True)),
+            "enabled": parse_bool(config.get("enabled"), True),
         },
     )
 
@@ -3410,13 +4465,14 @@ def validate_formula_syntax(formula: str) -> ServiceResult:
 
 
 def normalize_column_order(columns: list[dict]) -> list[dict]:
-    return [
-        {**col, "order": index}
-        for index, col in enumerate(
-            sorted(columns, key=lambda col: (int(col.get("order") or 999), columns.index(col))),
-            start=1,
-        )
-    ]
+    indexed_columns = []
+    for index, col in enumerate(columns, start=1):
+        try:
+            order = int(col.get("order") or index)
+        except (TypeError, ValueError):
+            order = index
+        indexed_columns.append(({**col, "order": order}, index))
+    return [col for col, _ in sorted(indexed_columns, key=lambda item: (item[0]["order"], item[1]))]
 
 
 def validate_chart_config(machine_code: str, sheet_code: str, config: dict) -> ServiceResult:
@@ -3445,7 +4501,10 @@ def validate_chart_config(machine_code: str, sheet_code: str, config: dict) -> S
         for key in ["y_min", "y_max", "y_step", "warning_min", "warning_target", "warning_max"]:
             if chart.get(key) not in (None, ""):
                 parse_number(chart[key], key)
-        if chart.get("format") not in {"integer", "decimal", "percentage"}:
+        if chart.get("format") in {"float-0", "float-00", "float-000"}:
+            chart["decimals"] = len(str(chart["format"]).split("-", 1)[1])
+            chart["format"] = "decimal"
+        if chart.get("format") not in {"integer", "decimal", "percentage", "percent"}:
             return ServiceResult(False, error="Invalid chart number format")
         decimals = chart.get("decimals", 2)
         try:

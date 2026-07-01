@@ -322,6 +322,15 @@
     text-decoration: underline;
   }
 
+  .machine-action-disabled {
+    color: #9ca3af;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: not-allowed;
+    text-decoration: none;
+    pointer-events: none;
+  }
+
   @media (max-width: 980px) {
     .machine-index-header,
     .machine-index-layout {
@@ -356,7 +365,7 @@
     </div>
     <div class="machine-index-header__tools">
       <input class="machine-index-search" id="machineBaselineSearch" type="search" placeholder="搜索机台 / 指标 / 条件对象" aria-label="搜索机台 / 指标 / 条件对象">
-      <button class="machine-index-button" type="button" disabled title="批量导入 Baseline 记录，待接入">批量导入（待接入）</button>
+      <button class="machine-index-button" type="button" disabled title="批量导入功能后续接入">批量导入（待接入）</button>
     </div>
   </section>
 
@@ -450,7 +459,13 @@
     };
 
     function escapeHtml(value) {
-      return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[char]));
     }
 
     function statusClass(status) {
@@ -463,12 +478,27 @@
     }
 
     function statusLabel(item) {
-      return item?.status_label || item?.status || "未配置";
+      const status = item?.status_label || item?.status || "未配置";
+      const labels = {
+        normal: "正常",
+        warning: "预警",
+        abnormal: "异常",
+        pending: "待更新",
+        unconfigured: "未配置"
+      };
+      return labels[String(status).toLowerCase()] || status;
     }
 
     function statusTitle(item) {
       const messages = Array.isArray(item?.status_messages) ? item.status_messages.filter(Boolean) : [];
       return messages.join("；");
+    }
+
+    function actionLink(enabled, href, label) {
+      if (!enabled) {
+        return `<span class="machine-action-disabled" aria-disabled="true">${escapeHtml(label)}</span>`;
+      }
+      return `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
     }
 
     function renderMachine(machineCode) {
@@ -479,10 +509,10 @@
         row.classList.toggle("is-active", row.dataset.machineCode === activeCode);
       });
 
-      els.title.textContent = machine.name;
-      els.type.textContent = machine.equipment_type;
-      els.code.textContent = machine.code;
-      els.count.textContent = `${machine.project_count} 项`;
+      els.title.textContent = machine.name || "-";
+      els.type.textContent = machine.equipment_type || "-";
+      els.code.textContent = machine.code || "-";
+      els.count.textContent = `${machine.project_count || 0} 项`;
       els.latest.textContent = machine.latest_record || "-";
       els.status.innerHTML = `<span class="machine-status ${statusClass(machine.status)}" title="${escapeHtml(statusTitle(machine))}">${escapeHtml(statusLabel(machine))}</span>`;
       els.rows.innerHTML = (machine.projects || []).map((project) => `
@@ -494,9 +524,9 @@
           <td><span class="machine-status ${statusClass(project.status)}" title="${escapeHtml(statusTitle(project))}">${escapeHtml(statusLabel(project))}</span></td>
           <td>
             <span class="machine-actions">
-              <a href="${escapeHtml(project.submit_url)}">提交数据</a>
-              <a href="${escapeHtml(project.import_url)}">导入</a>
-              <a href="${escapeHtml(project.trend_url)}">查看趋势</a>
+              ${actionLink(project.allow_submit !== false, project.submit_url, "提交数据")}
+              ${actionLink(project.allow_import !== false, project.import_url, "导入")}
+              ${actionLink(project.allow_trend !== false, project.trend_url, "查看趋势")}
             </span>
           </td>
         </tr>
@@ -505,19 +535,19 @@
     }
 
     function applySearch() {
-      const query = (els.search.value || "").trim().toLowerCase();
+      const query = (els.search?.value || "").trim().toLowerCase();
       document.querySelectorAll(".machine-row").forEach((row) => {
-        row.hidden = query && !row.dataset.searchText.includes(query);
+        row.hidden = Boolean(query) && !row.dataset.searchText.includes(query);
       });
       document.querySelectorAll("#machineProjectRows tr").forEach((row) => {
-        row.hidden = query && !row.dataset.searchText.includes(query);
+        row.hidden = Boolean(query) && !row.dataset.searchText.includes(query);
       });
     }
 
     document.querySelectorAll(".machine-row").forEach((row) => {
       row.addEventListener("click", () => renderMachine(row.dataset.machineCode));
     });
-    els.search.addEventListener("input", applySearch);
+    els.search?.addEventListener("input", applySearch);
     renderMachine(activeCode);
   })();
 </script>

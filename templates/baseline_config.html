@@ -1,615 +1,238 @@
 {% extends "base.html" %}
+{% block head_extra %}
+<link href="{{ url_for('static', filename='css/baseline_config.css') }}?v=20260701-calculation-multi" rel="stylesheet">
+{% endblock %}
+
 {% block content %}
-<link href="{{ url_for('static', filename='css/baseline_config.css') }}?v=20260629c1" rel="stylesheet">
 
-{% set selected_template = page_data.selected_template %}
+{% set machine = page_data.selected_project_machine %}
+{% set project = page_data.selected_project %}
+{% set projects = page_data.selected_machine_projects %}
+{% set template = page_data.selected_template %}
+{% set rule = page_data.selected_rule %}
+{% set trend = page_data.selected_trend_config %}
+{% set trend_config = trend.config if trend else {} %}
+{% set judgment = page_data.selected_judgment_config %}
+{% set judgment_config = judgment.config if judgment else {} %}
+{% set judgment_rule = (judgment_config.rules[0] if judgment_config and judgment_config.rules else {}) %}
+{% set judgment_lower = judgment_rule.lower if judgment_rule.operator in ['between', 'outside'] else '' %}
+{% set judgment_upper = judgment_rule.upper if judgment_rule.operator in ['between', 'outside'] else judgment_rule.value %}
+{% set cycle = page_data.selected_cycle_config %}
+{% set cycle_config = cycle.config if cycle else {} %}
+{% set cycle_data = cycle_config.cycle if cycle_config else {} %}
 
-<div class="baseline-config-page">
-  <section class="baseline-config-header">
+<div class="baseline-config-page bc-workbench-page">
+  <section class="baseline-config-header bc-workbench-header">
     <div>
       <h1>数据维护</h1>
-      <p>维护机台、Baseline 项目、字段模板、计算规则、判定规则和趋势展示配置。</p>
+      <p>按机台维护 Baseline 监控项目、字段模板、计算规则、判定规则和趋势展示配置。</p>
     </div>
-    <div class="baseline-config-actions">
-      <button class="bc-button bc-button--weak" type="button" disabled>新增配置</button>
-      <button class="bc-button bc-button--weak" type="button" disabled>导入配置</button>
-      <button class="bc-button bc-button--weak" type="button" disabled>导出配置</button>
+    <div class="bc-workbench-tools">
+      <input class="bc-search" id="bcWorkbenchSearch" type="search" placeholder="搜索机台 / 项目 / 字段" aria-label="搜索机台 / 项目 / 字段">
+      <button class="bc-button bc-button--primary" type="button" id="bcAddMachineButton">新增机台</button>
+      <a class="bc-button" href="/maintain/baseline-config?machine_code={{ machine.code if machine else '' }}&tab={{ page_data.selected_tab }}">刷新</a>
     </div>
   </section>
 
-  <section class="baseline-config-layout">
-    <aside class="bc-sidebar" aria-label="配置分类">
-      <div class="bc-sidebar__title">配置分类</div>
-      {% for category in page_data.categories %}
-        <button class="bc-category {% if category.key == 'templates' %}is-active{% endif %}" type="button" data-category="{{ category.key }}" data-label="{{ category.label }}" data-count="{{ category.count }}">
-          <span>{{ category.label }}</span>
-          <strong>{{ category.count }}</strong>
-        </button>
-      {% endfor %}
+  <section class="bc-workbench-layout">
+    <aside class="bc-workbench-sidebar">
+      <div class="bc-workbench-sidebar__head"><strong>设备 / 机台</strong><span>{{ page_data.project_machines|length }} 台</span></div>
+      <div class="bc-workbench-machine-list">
+        {% for group in page_data.project_groups %}
+          <section class="bc-workbench-machine-group">
+            <h2>{{ group.label }}</h2>
+            {% for item in group.machines %}
+              <a class="bc-workbench-machine {% if machine and item.code == machine.code %}is-active{% endif %}" href="{{ item.url }}" data-workbench-machine data-search-text="{{ (item.name ~ ' ' ~ item.code ~ ' ' ~ group.label)|lower }}">
+                <span>{{ item.name }}</span><em>{{ item.project_count }} 项</em>
+              </a>
+            {% endfor %}
+          </section>
+        {% endfor %}
+      </div>
     </aside>
 
-    <main class="bc-workspace">
-      <section class="bc-workspace-view is-active" data-view="templates">
-        <aside class="bc-template-list-panel">
-          <div class="bc-template-list-head">
-            <h2>字段模板</h2>
-            <input class="bc-search" type="search" placeholder="搜索模板 / 机台 / 项目 / 字段" aria-label="搜索模板 / 机台 / 项目 / 字段">
-          </div>
+    <main class="bc-workbench-main">
+      <section class="bc-machine-summary">
+        <div><h2>{{ machine.name if machine else '-' }}</h2><p>设备类型：{{ machine.equipment_type if machine else '-' }}</p></div>
+        <div class="bc-machine-summary__stats">
+          <span><em>机台</em><strong>{{ machine.machine_code if machine else '-' }}</strong></span>
+          <span><em>监控项目</em><strong>{{ machine.project_count if machine else 0 }} 项</strong></span>
+          <span><em>启用项目</em><strong>{{ machine.enabled_count if machine else 0 }} 项</strong></span>
+          <span><em>已覆盖配置</em><strong>{{ machine.overlay_count if machine else 0 }} 项</strong></span>
+          <span><em>状态</em><strong class="bc-project-status-ok">{{ machine.status if machine else '-' }}</strong></span>
+        </div>
+      </section>
 
-          <div class="bc-template-list">
-            {% for template in page_data.field_templates[:10] %}
-              <button class="bc-template-item {% if loop.first %}is-active{% endif %}" type="button">
-                <span>
-                  <strong>{{ template.name }}</strong>
-                  <em>{{ template.machine_name }} / {{ template.project_name }}</em>
-                </span>
-                <i>{{ template.field_count }} 字段</i>
-              </button>
+      <section class="bc-project-list-panel bc-machine-projects">
+        <div class="bc-panel-title-row bc-machine-projects__head"><h3>当前机台监控项目</h3><button class="bc-button" type="button" disabled title="后续接入">新增监控项目</button></div>
+        <div class="bc-table-wrap">
+          <table class="bc-workbench-project-table">
+            <colgroup>
+              <col class="bc-project-col-name">
+              <col class="bc-project-col-condition">
+              <col class="bc-project-col-metric">
+              <col class="bc-project-col-metric">
+              <col class="bc-project-col-metric">
+              <col class="bc-project-col-metric">
+              <col class="bc-project-col-metric">
+              <col class="bc-project-col-metric">
+              <col class="bc-project-col-actions">
+            </colgroup>
+            <thead><tr><th>监控项目</th><th>条件对象</th><th>字段数</th><th>必填数</th><th>计算规则</th><th>判定规则</th><th>趋势图</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody>
+              {% for item in projects %}
+                <tr class="{% if project and item.sheet_code == project.sheet_code %}is-selected{% endif %}" data-workbench-project data-search-text="{{ (item.project_name ~ ' ' ~ item.project_code ~ ' ' ~ item.condition_object ~ ' ' ~ item.template_name)|lower }}">
+                  <td><a href="{{ item.workbench_url }}"><strong>{{ item.project_name }}</strong></a></td>
+                  <td>{{ item.condition_object }}</td>
+                  <td>{{ item.field_count }}</td>
+                  <td>{{ item.required_count|default(0) }}</td>
+                  <td>{{ item.calculation_rule_count }} &#26465;</td>
+                  <td>{{ item.judgment_rule_count }} &#26465;</td>
+                  <td><span class="bc-tag {% if item.trend_configured %}bc-tag--blue{% endif %}">{% if item.trend_configured %}&#24050;&#37197;&#32622;{% else %}&#26410;&#37197;&#32622;{% endif %}</span></td>
+                  <td><span class="bc-tag {% if item.archived %}bc-tag--muted{% elif item.enabled %}bc-tag--green{% else %}bc-tag--muted{% endif %}">{% if item.archived %}&#24050;&#24402;&#26723;{% elif item.enabled %}&#21551;&#29992;{% else %}&#20572;&#29992;{% endif %}</span></td>
+                  <td><button class="bc-text-action" type="button" data-archive-project data-archive-url="{{ item.archive_url }}" {% if item.archived or not item.enabled %}disabled{% endif %}>归档</button></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="bc-config-workarea">
+        {% if project %}
+          <header class="bc-config-workarea__head">
+            <div><h2>{{ project.project_name }} 配置工作区</h2><p><span>{{ project.machine_code }}</span><span>{{ machine.equipment_type if machine else '-' }}</span><span>{{ project.source_label }}</span></p></div>
+            <span class="bc-last-save">最近保存：-</span>
+          </header>
+          <nav class="bc-config-tabs">
+            {% for tab in page_data.config_tabs %}
+              <a class="{% if page_data.selected_tab == tab.key %}is-active{% endif %}" href="/maintain/baseline-config?machine_code={{ machine.code if machine else project.machine_code }}&sheet_code={{ project.sheet_code }}&tab={{ tab.key }}">{{ tab.label }}</a>
             {% endfor %}
-          </div>
+          </nav>
 
-          <div class="bc-template-pagination">
-            <span>共 {{ page_data.field_templates|length }} 个｜每页 10 条</span>
-            <div>
-              <button type="button" disabled>上一页</button>
-              <button type="button" disabled>下一页</button>
-            </div>
-          </div>
-        </aside>
-
-        <section class="bc-template-detail">
-          {% if selected_template %}
-            <header class="bc-detail-context">
-              <div>
-                <h2>{{ selected_template.name }}</h2>
-                <p>适用项目：{{ selected_template.machine_name }} / {{ selected_template.project_name }}｜字段 {{ selected_template.field_count }}｜状态 <span class="bc-tag">{{ selected_template.status }}</span>｜最近更新 {{ selected_template.updated_at }}</p>
-              </div>
-              <div class="bc-detail-actions">
-                <button class="bc-button bc-button--weak" type="button" disabled>新增字段（待接入）</button>
-                <button class="bc-button bc-button--primary" type="button" id="bcSaveColumnsButton">保存修改</button>
-                <a class="bc-button" href="{{ selected_template.export_url }}">导出空白导入模板</a>
-              </div>
-            </header>
-
-            <div class="bc-legend-row">
-              <span><i class="bc-dot bc-dot--manual"></i>手填：用户填写</span>
-              <span><i class="bc-dot bc-dot--system"></i>系统字段：系统生成或基础字段</span>
-              <span><i class="bc-dot bc-dot--calculated"></i>自动计算：公式生成，只读</span>
-              <span><i class="bc-dot bc-dot--importable"></i>可导入：会出现在空白导入模板中</span>
-            </div>
-
-            <section class="bc-field-section">
-              <div class="bc-panel-title-row">
-                <h3>字段列表</h3>
-                <span id="bcSaveStatus">字段结构来自当前 columns config</span>
-              </div>
+          {% if page_data.selected_tab == 'fields' %}
+            <section class="bc-config-tab-panel is-active" data-tab-panel="fields">
+              <div class="bc-panel-title-row"><h3>字段维护</h3><span id="bcColumnsSaveStatus">保存到 columns config</span></div>
               <div class="bc-table-wrap">
-                <table class="bc-field-table bc-field-config-table">
+                <table class="bc-field-table">
                   <thead>
                     <tr>
                       <th>排序</th>
                       <th>字段编码</th>
                       <th>字段名称</th>
                       <th>数据类型</th>
+                      <th>来源</th>
                       <th>单位</th>
                       <th>必填</th>
-                      <th>来源</th>
-                      <th>是否导入</th>
-                      <th>显示</th>
-                      <th>导出</th>
+                      <th>导入</th>
+                      <th>操作</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {% for field in selected_template.fields %}
-                      <tr data-field-row data-key="{{ field.key }}" data-system="{{ 'true' if field.system else 'false' }}">
-                        <td><input class="bc-mini-input" name="order" type="number" min="1" step="1" value="{{ field.order }}"></td>
-                        <td><code>{{ field.key }}</code></td>
-                        <td><input class="bc-cell-input" name="label" value="{{ field.label }}" required></td>
-                        <td>
-                          <select class="bc-cell-select" name="type">
-                            {% for type_name in ["date", "text", "number", "percentage", "select", "calculated"] %}
-                              <option value="{{ type_name }}" {% if field.type == type_name %}selected{% endif %}>{{ type_name }}</option>
-                            {% endfor %}
-                          </select>
-                        </td>
-                        <td><input class="bc-mini-input" name="unit" value="{{ field.unit }}"></td>
-                        <td><input name="required" type="checkbox" {% if field.required %}checked{% endif %}></td>
-                        <td>
-                          <select class="bc-cell-select" name="source">
-                            {% for source_name in ["manual", "system", "calculated"] %}
-                              <option value="{{ source_name }}" {% if field.source == source_name %}selected{% endif %}>{{ source_name }}</option>
-                            {% endfor %}
-                          </select>
-                        </td>
-                        <td><input name="importable" type="checkbox" {% if field.importable %}checked{% endif %}></td>
-                        <td><input name="visible" type="checkbox" {% if field.visible %}checked{% endif %}></td>
-                        <td><input name="export" type="checkbox" {% if field.export %}checked{% endif %}></td>
+                  <tbody id="bcFieldRows">
+                    {% for field in template.fields %}
+                      <tr data-field-row data-sort-order="{{ field.sort_order|default(loop.index) }}">
+                        <td><span class="bc-sort-text">{{ field.sort_order|default('-') }}</span></td>
+                        <td><input name="key" value="{{ field.key }}" {% if field.source == 'system' %}readonly{% endif %}></td>
+                        <td><input name="label" value="{{ field.label }}"></td>
+                        <td><span class="bc-select-shell"><select name="type">{% for type in ['text','number','float-0','float-00','float-000','percent','date','datetime'] %}<option value="{{ type }}" {% if type == field.type %}selected{% endif %}>{{ type }}</option>{% endfor %}</select></span></td>
+                        <td><span class="bc-select-shell"><select name="source"><option value="manual" {% if field.source != 'system' and field.source != 'calculated' %}selected{% endif %}>manual</option><option value="system" {% if field.source == 'system' %}selected{% endif %}>system</option><option value="calculated" {% if field.source == 'calculated' %}selected{% endif %}>calculated</option></select></span></td>
+                        <td><input name="unit" value="{{ field.unit|default('') }}"></td>
+                        <td><input type="checkbox" name="required" {% if field.required %}checked{% endif %}></td>
+                        <td><input type="checkbox" name="importable" {% if field.importable %}checked{% endif %}></td>
+                        <td>{% if field.source != 'system' %}<button class="bc-text-action" type="button" data-delete-field>删除</button>{% else %}<span class="bc-muted">系统</span>{% endif %}</td>
                       </tr>
                     {% endfor %}
                   </tbody>
                 </table>
               </div>
+              <footer class="bc-config-footer"><button class="bc-button" id="bcAddFieldButton" type="button">新增字段</button><button class="bc-button bc-button--primary" id="bcSaveColumnsButton" type="button">保存字段维护</button></footer>
             </section>
-
-            <div class="bc-import-note">
-              <p><strong>导入模板说明：</strong>当前模板可导出空白导入模板。模板列包含 Date、Recipe/型号、可导入字段、Remark。自动计算字段不作为用户填写列。</p>
-              <a class="bc-button" href="{{ selected_template.export_url }}">导出空白导入模板</a>
-            </div>
-          {% else %}
-            <div class="bc-placeholder">当前没有可展示的字段模板。</div>
-          {% endif %}
-        </section>
-      </section>
-
-      <section class="bc-workspace-view" data-view="calculations">
-        <aside class="bc-template-list-panel">
-          <div class="bc-template-list-head">
-            <h2>计算规则</h2>
-            <input class="bc-search" type="search" placeholder="搜索规则 / 模板 / 输出字段" aria-label="搜索规则 / 模板 / 输出字段">
-          </div>
-          <div class="bc-template-list">
-            {% for rule in page_data.calculation_rules[:10] %}
-              <button class="bc-template-item {% if loop.first %}is-active{% endif %}" type="button">
-                <span><strong>{{ rule.name }}</strong><em>{{ rule.template }} / 输出 {{ rule.output_field }}</em></span><i>{{ rule.status }}</i>
-              </button>
-            {% endfor %}
-          </div>
-          <div class="bc-template-pagination"><span>共 {{ page_data.calculation_rules|length }} 个｜每页 10 条</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
-        </aside>
-
-        <section class="bc-calc-detail">
-          <header class="bc-detail-context">
-            <div><h2>{{ page_data.selected_rule.name }}</h2><p>适用模板：{{ page_data.selected_rule.template }}｜输出字段 {{ page_data.selected_rule.output_field }}｜状态 <span class="bc-tag">{{ page_data.selected_rule.status }}</span></p></div>
-            <div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增规则（待接入）</button><button class="bc-button bc-button--primary" type="button" id="bcSaveCalculationsButton">保存修改</button></div>
-          </header>
-          <section class="bc-calc-scroll">
-            <section class="bc-calc-section">
-              <div class="bc-panel-title-row"><h3>规则基础信息</h3><span id="bcCalculationSaveStatus">保存到 calculations config</span></div>
-              <div class="bc-info-grid">
-                <div><span>规则名称</span><input class="bc-calc-input" name="calc_name" value="{{ page_data.selected_rule.name }}"></div>
-                <div><span>适用模板</span><strong>{{ page_data.selected_rule.template }}</strong></div>
-                <div><span>输出字段</span><input class="bc-calc-input" name="calc_output_field" value="{{ page_data.selected_rule.output_key }}"></div>
-                <div><span>触发时机</span><select class="bc-calc-input" name="calc_trigger"><option value="before_submit" {% if page_data.selected_rule.trigger == 'before_submit' %}selected{% endif %}>提交前自动计算</option><option value="before_import" {% if page_data.selected_rule.trigger == 'before_import' %}selected{% endif %}>导入确认前自动计算</option><option value="manual" {% if page_data.selected_rule.trigger == 'manual' %}selected{% endif %}>人工触发</option></select></div>
-                <div><span>状态</span><select class="bc-calc-input" name="calc_status"><option value="active" {% if page_data.selected_rule.status == 'active' %}selected{% endif %}>active</option><option value="draft" {% if page_data.selected_rule.status == 'draft' %}selected{% endif %}>draft</option><option value="disabled" {% if page_data.selected_rule.status == 'disabled' %}selected{% endif %}>disabled</option></select></div>
-              </div>
-            </section>
-            <section class="bc-calc-section">
-              <div class="bc-panel-title-row"><h3>公式编辑</h3><span>公式语法类似 Excel，字段名区分大小写。</span></div>
-              <textarea class="bc-formula-editor" name="calc_formula" spellcheck="false">{{ page_data.selected_rule.formula }}</textarea>
-              <div class="bc-token-row">{% for token in page_data.available_fields %}<span>{{ token }}</span>{% endfor %}</div>
-              <p class="bc-muted-line">可用函数：MAX / MIN / AVERAGE / ROUND / ABS / SUM / COUNT</p>
-            </section>
-            <section class="bc-calc-section">
-              <div class="bc-panel-title-row"><h3>测试输入</h3><span>测试执行待接入安全公式解析器</span></div>
-              <div class="bc-test-grid">
-                {% for item in [{"k":"C","v":"1508"},{"k":"TC","v":"1513"},{"k":"T","v":"1520"},{"k":"BC","v":"1514"},{"k":"B","v":"1522"},{"k":"LC","v":"1511"},{"k":"L","v":"1519"},{"k":"RC","v":"1511"},{"k":"R","v":"1520"}] %}
-                  <label>{{ item.k }} <input value="{{ item.v }}" readonly></label>
+          {% elif page_data.selected_tab == 'calculations' %}
+            <section class="bc-config-tab-panel is-active" data-tab-panel="calculations">
+              <div class="bc-panel-title-row"><h3>计算公式</h3><span id="bcCalculationSaveStatus">保存到 calculations config</span></div>
+              <div id="bcCalculationRows">
+                {% for item in page_data.calculation_rules if item.machine_code == project.machine_code and item.sheet_code == project.sheet_code %}
+                  <div class="bc-calculation-row" data-calculation-row data-rule-id="{{ item.id|default('') }}">
+                    <div class="bc-info-grid">
+                      <label>规则名称<input class="bc-calc-input" name="calculation_name" value="{{ item.name|default('') }}"></label>
+                      <label>输出字段<input class="bc-calc-input" name="calculation_output" value="{{ item.output_key|default(item.output_field|default('')) }}"></label>
+                      <label>状态<span class="bc-select-shell"><select class="bc-calc-input" name="calculation_status"><option value="draft" {% if item.status == 'draft' %}selected{% endif %}>draft</option><option value="active" {% if item.status == 'active' %}selected{% endif %}>active</option><option value="disabled" {% if item.status == 'disabled' %}selected{% endif %}>disabled</option></select></span></label>
+                    </div>
+                    <label class="bc-form-block">公式<textarea class="bc-formula-textarea" name="calculation_formula">{{ item.formula|default('') }}</textarea></label>
+                    <button class="bc-text-action bc-calculation-remove" type="button" data-remove-calculation>删除计算</button>
+                  </div>
+                {% else %}
+                  <div class="bc-calculation-row" data-calculation-row data-rule-id="calculation_rule_1">
+                    <div class="bc-info-grid">
+                      <label>规则名称<input class="bc-calc-input" name="calculation_name" value=""></label>
+                      <label>输出字段<input class="bc-calc-input" name="calculation_output" value=""></label>
+                      <label>状态<span class="bc-select-shell"><select class="bc-calc-input" name="calculation_status"><option value="draft" selected>draft</option><option value="active">active</option><option value="disabled">disabled</option></select></span></label>
+                    </div>
+                    <label class="bc-form-block">公式<textarea class="bc-formula-textarea" name="calculation_formula"></textarea></label>
+                    <button class="bc-text-action bc-calculation-remove" type="button" data-remove-calculation>删除计算</button>
+                  </div>
                 {% endfor %}
               </div>
-              <div class="bc-result-strip"><span>计算结果：<strong>0.46 %</strong></span><span>校验状态：<strong>待接入安全测试</strong></span></div>
-              <button class="bc-button bc-button--primary" type="button" disabled>测试公式（待接入）</button>
+              <footer class="bc-config-footer"><button class="bc-button" id="bcAddCalculationButton" type="button">新增计算</button><button class="bc-button" id="bcTestCalculationButton" type="button">测试公式</button><button class="bc-button bc-button--primary" id="bcSaveCalculationsButton" type="button">保存计算公式</button><span id="bcCalculationTestResult"></span></footer>
             </section>
-            <section class="bc-calc-section">
-              <div class="bc-panel-title-row"><h3>规则说明</h3></div>
-              <ul class="bc-note-list"><li>自动计算字段在提交页只读。</li><li>提交时系统根据公式计算并保存结果。</li><li>历史数据重新计算需要人工确认。</li><li>禁止在提交页直接修改公式。</li></ul>
-            </section>
-          </section>
-        </section>
-      </section>
-
-      <section class="bc-workspace-view" data-view="trend">
-        <aside class="bc-template-list-panel">
-          <div class="bc-template-list-head"><h2>趋势展示配置</h2><input class="bc-search" type="search" placeholder="搜索配置 / 机台 / 项目 / 字段" aria-label="搜索配置 / 机台 / 项目 / 字段"></div>
-          <div class="bc-template-list">
-            {% for item in page_data.trend_configs[:10] %}
-              <button class="bc-template-item {% if page_data.selected_trend_config and item.machine_code == page_data.selected_trend_config.machine_code and item.sheet_code == page_data.selected_trend_config.sheet_code %}is-active{% endif %}" type="button" disabled>
-                <span><strong>{{ item.name }}</strong><em>{{ item.scope }}</em></span><i>{{ item.metric_count }} 指标</i>
-              </button>
-            {% endfor %}
-          </div>
-          <div class="bc-template-pagination"><span>共 {{ page_data.trend_configs|length }} 个｜每页 10 条</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
-        </aside>
-
-        {% set trend = page_data.selected_trend_config %}
-        {% set trend_config = trend.config if trend else {} %}
-        <section class="bc-trend-detail">
-          <header class="bc-detail-context">
-            <div><h2>{{ trend.name if trend else '趋势配置' }}</h2><p>适用项目：{{ trend.scope if trend else '-' }}｜图表 {{ trend.chart_count if trend else 0 }}｜状态 <span class="bc-tag">{{ trend.status if trend else 'active' }}</span></p></div>
-            <div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增图表</button><button class="bc-button bc-button--primary" id="bcSaveTrendButton" type="button">保存配置</button><button class="bc-button bc-button--weak" type="button" disabled>预览趋势</button></div>
-          </header>
-          <section class="bc-trend-config-section">
-            <div class="bc-table-wrap"><table class="bc-field-table bc-trend-config-table"><thead><tr><th>配置项</th><th>当前值</th><th>状态</th><th>说明</th></tr></thead><tbody>
-              <tr><td>默认指标</td><td><select class="bc-calc-input" name="trend_default_metric">{% for metric in trend.metrics %}<option value="{{ metric.key }}" {% if metric.key == trend_config.default_metric %}selected{% endif %}>{{ metric.label }}</option>{% endfor %}</select></td><td><span class="bc-tag">enabled</span></td><td>趋势页默认选中的关键指标</td></tr>
-              <tr><td>可选指标</td><td><input class="bc-calc-input" name="trend_selectable_metrics" value="{{ (trend_config.selectable_metrics or [])|join(', ') }}"></td><td><span class="bc-tag">enabled</span></td><td>逗号分隔字段编码</td></tr>
-              <tr><td>X 轴</td><td><select class="bc-calc-input" name="trend_x_axis_field">{% for field in trend.fields %}<option value="{{ field.key }}" {% if field.key == trend_config.x_axis_field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></td><td><span class="bc-tag">enabled</span></td><td>趋势时间或横轴字段</td></tr>
-              <tr><td>分组字段</td><td><select class="bc-calc-input" name="trend_group_field"><option value="">不分组</option>{% for field in trend.fields %}<option value="{{ field.key }}" {% if field.key == trend_config.group_field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></td><td><span class="bc-tag">enabled</span></td><td>用于后续多曲线分组</td></tr>
-              <tr><td>规格线</td><td><label class="bc-inline-check"><input type="checkbox" name="trend_show_spec_lines" {% if trend_config.show_spec_lines %}checked{% endif %}> 显示上下限</label></td><td><span class="bc-tag">enabled</span></td><td>趋势图显示上下限或目标线</td></tr>
-              <tr><td>异常点</td><td><label class="bc-inline-check"><input type="checkbox" name="trend_show_abnormal_points" {% if trend_config.show_abnormal_points %}checked{% endif %}> 根据规则标记</label></td><td><span class="bc-tag">enabled</span></td><td>异常点使用警示色标记</td></tr>
-              <tr><td>备注筛选</td><td><label class="bc-inline-check"><input type="checkbox" name="trend_show_remark_filter" {% if trend_config.show_remark_filter %}checked{% endif %}> 显示仅看有备注</label></td><td><span class="bc-tag">enabled</span></td><td>控制趋势查看页备注筛选项</td></tr>
-              <tr><td>明细字段</td><td><input class="bc-calc-input" name="trend_history_table_columns" value="{{ (trend_config.history_table_columns or [])|join(', ') }}"></td><td><span class="bc-tag">enabled</span></td><td>逗号分隔字段编码</td></tr>
-            </tbody></table></div>
-            <div class="bc-trend-preview"><div class="bc-panel-title-row"><h3>趋势页预览</h3><span>ECharts 容器占位</span></div><div class="bc-chart-placeholder">ECharts line chart preview area</div></div>
-          </section>
-          <div class="bc-import-note"><p>当前配置将影响趋势查看页的图表字段、规格线、异常点、备注筛选和明细表显示。</p><span id="bcTrendSaveStatus" class="bc-save-status"></span><button class="bc-button" type="button" disabled>预览趋势</button></div>
-        </section>
-      </section>
-      {% set judgment = page_data.selected_judgment_config %}
-      {% set judgment_config = judgment.config if judgment else {} %}
-      {% set judgment_rule = (judgment_config.rules[0] if judgment_config.rules else {}) %}
-      <section class="bc-workspace-view" data-view="judgment">
-        <aside class="bc-template-list-panel">
-          <div class="bc-template-list-head"><h2>判定规则</h2><input class="bc-search" type="search" placeholder="搜索规则 / 机台 / 项目 / 字段" aria-label="搜索规则 / 机台 / 项目 / 字段"></div>
-          <div class="bc-template-list">
-            {% if judgment %}
-              <button class="bc-template-item is-active" type="button" disabled><span><strong>{{ judgment.name }}</strong><em>{{ judgment.scope }}</em></span><i>{{ judgment.rule_count }} 规则</i></button>
-            {% endif %}
-          </div>
-          <div class="bc-template-pagination"><span>当前仅编辑默认选中项目</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
-        </aside>
-        <section class="bc-calc-detail">
-          <header class="bc-detail-context"><div><h2>{{ judgment.name if judgment else '判定规则' }}</h2><p>适用项目：{{ judgment.scope if judgment else '-' }}｜状态计算接入后生效</p></div><div class="bc-detail-actions"><button class="bc-button bc-button--weak" type="button" disabled>新增规则</button><button class="bc-button bc-button--primary" id="bcSaveJudgmentButton" type="button">保存规则</button></div></header>
-          <section class="bc-calc-scroll">
-            <section class="bc-calc-section">
-              <div class="bc-panel-title-row"><h3>规则基础信息</h3><span id="bcJudgmentSaveStatus">保存到 judgment_rules config</span></div>
+          {% elif page_data.selected_tab == 'judgment' %}
+            <section class="bc-config-tab-panel is-active" data-tab-panel="judgment">
+              <div class="bc-panel-title-row"><h3>判定规则</h3><span id="bcJudgmentSaveStatus">保存到 judgment_rules config</span></div>
               <div class="bc-info-grid">
-                <div><span>规则 ID</span><input class="bc-calc-input" name="judgment_id" value="{{ judgment_rule.id|default('baseline_rule') }}"></div>
-                <div><span>规则名称</span><input class="bc-calc-input" name="judgment_name" value="{{ judgment_rule.name|default('Baseline 阈值规则') }}"></div>
-                <div><span>字段</span><select class="bc-calc-input" name="judgment_field">{% for field in judgment.fields %}<option value="{{ field.key }}" {% if field.key == judgment_rule.field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></div>
-                <div><span>操作符</span><select class="bc-calc-input" name="judgment_operator">{% for op in ['<','<=','>','>=','==','!=','between','outside'] %}<option value="{{ op }}" {% if op == judgment_rule.operator %}selected{% endif %}>{{ op }}</option>{% endfor %}</select></div>
-                <div><span>单值阈值</span><input class="bc-calc-input" name="judgment_value" value="{{ judgment_rule.value if judgment_rule.value is not none else '' }}"></div>
-                <div><span>下限</span><input class="bc-calc-input" name="judgment_lower" value="{{ judgment_rule.lower if judgment_rule.lower is not none else '' }}"></div>
-                <div><span>上限</span><input class="bc-calc-input" name="judgment_upper" value="{{ judgment_rule.upper if judgment_rule.upper is not none else '' }}"></div>
-                <div><span>级别</span><select class="bc-calc-input" name="judgment_level">{% for level in ['normal','pending','warning','abnormal','unconfigured'] %}<option value="{{ level }}" {% if level == judgment_rule.level %}selected{% endif %}>{{ level }}</option>{% endfor %}</select></div>
-                <div><span>默认状态</span><select class="bc-calc-input" name="judgment_default_status">{% for level in ['normal','pending','warning','abnormal','unconfigured'] %}<option value="{{ level }}" {% if level == judgment_config.default_status %}selected{% endif %}>{{ level }}</option>{% endfor %}</select></div>
-                <div><span>启用</span><label class="bc-inline-check"><input type="checkbox" name="judgment_enabled" {% if judgment_rule.enabled %}checked{% endif %}> enabled</label></div>
+                <label>规则名称<input class="bc-calc-input" name="judgment_name" value="{{ judgment_rule.name|default('') }}"></label>
+                <label>字段<span class="bc-select-shell"><select class="bc-calc-input" name="judgment_field">{% for field in template.fields %}<option value="{{ field.key }}" {% if field.key == judgment_rule.field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></span></label>
+                <label>级别<span class="bc-select-shell"><select class="bc-calc-input" name="judgment_level"><option value="warning" {% if judgment_rule.level == 'warning' %}selected{% endif %}>warning</option><option value="abnormal" {% if judgment_rule.level == 'abnormal' %}selected{% endif %}>abnormal</option></select></span></label>
+                <label>状态<span class="bc-select-shell"><select class="bc-calc-input" name="judgment_enabled"><option value="true" {% if judgment_rule.enabled|default(true) %}selected{% endif %}>启用</option><option value="false" {% if not judgment_rule.enabled|default(true) %}selected{% endif %}>停用</option></select></span></label>
+              </div>
+              <div class="bc-info-grid">
+                <label>下限<input class="bc-calc-input" name="judgment_min" value="{{ judgment_lower|default('') }}"></label>
+                <label>上限<input class="bc-calc-input" name="judgment_max" value="{{ judgment_upper|default('') }}"></label>
+                <label>说明<input class="bc-calc-input" name="judgment_description" value="{{ judgment_rule.message|default('') }}"></label>
+              </div>
+              <footer class="bc-config-footer"><button class="bc-button bc-button--primary" id="bcSaveJudgmentButton" type="button">保存判定规则</button></footer>
+            </section>
+          {% elif page_data.selected_tab == 'trend' %}
+            <section class="bc-config-tab-panel is-active" data-tab-panel="trend">
+              <div class="bc-panel-title-row"><h3>趋势图配置</h3><span id="bcTrendSaveStatus">保存到 trend_display config</span></div>
+              <div class="bc-table-wrap"><table class="bc-field-table bc-trend-config-table"><tbody>
+                <tr><td>默认指标</td><td><span class="bc-select-shell"><select class="bc-calc-input" name="trend_default_metric">{% for metric in trend.metrics %}<option value="{{ metric.key }}" {% if metric.key == trend_config.default_metric %}selected{% endif %}>{{ metric.label }}</option>{% endfor %}</select></span></td></tr>
+                <tr><td>可选指标</td><td><input class="bc-calc-input" name="trend_selectable_metrics" value="{{ (trend_config.selectable_metrics or [])|join(', ') }}"></td></tr>
+                <tr><td>X 轴</td><td><span class="bc-select-shell"><select class="bc-calc-input" name="trend_x_axis_field">{% for field in trend.fields %}<option value="{{ field.key }}" {% if field.key == trend_config.x_axis_field %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></span></td></tr>
+                <tr><td>分组指标</td><td><input class="bc-calc-input" name="trend_group_field" value="{{ trend_config.group_field|default('') }}"></td></tr>
+                <tr><td>规格线</td><td><label><input type="checkbox" name="trend_show_spec_lines" {% if trend_config.show_spec_lines %}checked{% endif %}> 显示规格线</label></td></tr>
+                <tr><td>异常点</td><td><label><input type="checkbox" name="trend_show_abnormal_points" {% if trend_config.show_abnormal_points %}checked{% endif %}> 显示异常点</label></td></tr>
+              </tbody></table></div>
+              <footer class="bc-config-footer"><a class="bc-button" href="{{ trend.preview_url if trend else '#' }}">预览趋势</a><button class="bc-button bc-button--primary" id="bcSaveTrendButton" type="button">保存趋势图配置</button></footer>
+            </section>
+          {% elif page_data.selected_tab == 'cycle' %}
+            <section class="bc-config-tab-panel is-active" data-tab-panel="cycle">
+              <div class="bc-panel-title-row"><h3>记录周期</h3><span id="bcCycleSaveStatus">保存到 recording_cycle config</span></div>
+              <div class="bc-info-grid">
+                <label>状态<span class="bc-select-shell"><select class="bc-calc-input" name="cycle_enabled"><option value="true" {% if cycle_config.enabled %}selected{% endif %}>启用</option><option value="false" {% if not cycle_config.enabled %}selected{% endif %}>停用</option></select></span></label>
+                <label>周期类型<span class="bc-select-shell"><select class="bc-calc-input" name="cycle_type">{% for type in ['daily','weekly','monthly','hours','manual'] %}<option value="{{ type }}" {% if type == cycle_data.type %}selected{% endif %}>{{ type }}</option>{% endfor %}</select></span></label>
+                <label>间隔<input class="bc-calc-input" name="cycle_interval" value="{{ cycle_data.interval|default(1) }}"></label>
+                <label>宽限天数<input class="bc-calc-input" name="cycle_grace_days" value="{{ cycle_data.grace_days|default(0) }}"></label>
+              </div>
+              <footer class="bc-config-footer"><button class="bc-button bc-button--primary" id="bcSaveCycleButton" type="button">保存记录周期</button></footer>
+            </section>
+          {% else %}
+            <section class="bc-config-tab-panel is-active" data-tab-panel="settings">
+              <div class="bc-panel-title-row"><h3>项目设置</h3><span data-project-save-status></span></div>
+              <div class="bc-project-config-panel" data-project-panel data-save-url="{{ project.save_url }}" data-default-config='{{ project.default_config | tojson | forceescape }}'>
+                <section class="bc-project-config-section"><h3>项目开关与条件对象</h3><div class="bc-project-form-grid"><label>项目名称<input name="project_label" value="{{ project.project_name }}"></label><label>项目编码<input name="project_code" value="{{ project.project_code }}" readonly></label><label>所属机台<input name="project_machine" value="{{ machine.name if machine else project.machine_name }}" readonly></label><label>状态<span class="bc-select-shell"><select name="project_enabled"><option value="true" {% if project.enabled %}selected{% endif %}>启用</option><option value="false" {% if not project.enabled %}selected{% endif %}>停用</option></select></span></label><label>排序<input name="project_sort_order" type="number" min="1" step="1" value="{{ project.sort_order }}"></label><label>配置来源<input name="project_source" value="{{ project.source_label }}" readonly></label></div></section>
+                <section class="bc-project-config-section"><div class="bc-project-section-head"><h3>条件对象</h3><button class="bc-button bc-button--weak" type="button" data-add-project-target>新增条件对象</button></div><table class="bc-project-mini-table"><thead><tr><th>条件值</th><th>显示名称</th><th>状态</th><th>操作</th></tr></thead><tbody data-project-targets>{% for target in project.targets %}<tr data-project-target-row><td><input name="target_value" value="{{ target.value }}"></td><td><input name="target_label" value="{{ target.label }}"></td><td><span class="bc-select-shell"><select name="target_enabled"><option value="true" {% if target.enabled %}selected{% endif %}>启用</option><option value="false" {% if not target.enabled %}selected{% endif %}>停用</option></select></span></td><td><button class="bc-text-action" type="button" data-remove-project-target>删除</button></td></tr>{% endfor %}</tbody></table></section>
+                <section class="bc-project-config-section"><h3>入口开关</h3><div class="bc-project-check-grid"><label><input type="checkbox" name="project_show_home" {% if project.show_on_machine_home %}checked{% endif %}> 显示在机台首页</label><label><input type="checkbox" name="project_allow_submit" {% if project.allow_submit %}checked{% endif %}> 允许提交数据</label><label><input type="checkbox" name="project_allow_import" {% if project.allow_import %}checked{% endif %}> 允许导入数据</label><label><input type="checkbox" name="project_allow_trend" {% if project.allow_trend %}checked{% endif %}> 显示趋势入口</label></div></section>
+                <footer class="bc-project-panel-footer"><button class="bc-button bc-button--primary" type="button" data-save-project-config>保存当前配置</button><button class="bc-button" type="button" data-reset-project-config>重置为默认配置</button><button class="bc-button bc-button--danger-weak" type="button" data-disable-project>停用项目</button></footer>
               </div>
             </section>
-            <section class="bc-calc-section"><div class="bc-panel-title-row"><h3>提示信息</h3><span>当前阶段只保存配置，不参与状态计算</span></div><textarea class="bc-formula-editor bc-formula-editor--short" name="judgment_message">{{ judgment_rule.message|default('') }}</textarea></section>
-          </section>
-        </section>
-      </section>
-
-      {% set cycle = page_data.selected_cycle_config %}
-      {% set cycle_config = cycle.config if cycle else {} %}
-      {% set cycle_data = cycle_config.cycle if cycle_config else {} %}
-      <section class="bc-workspace-view" data-view="cycle">
-        <aside class="bc-template-list-panel">
-          <div class="bc-template-list-head"><h2>记录周期</h2><input class="bc-search" type="search" placeholder="搜索机台 / 项目 / 周期" aria-label="搜索机台 / 项目 / 周期"></div>
-          <div class="bc-template-list">
-            {% if cycle %}
-              <button class="bc-template-item is-active" type="button" disabled><span><strong>{{ cycle.name }}</strong><em>{{ cycle.scope }}</em></span><i>{{ cycle_data.type|default('daily') }}</i></button>
-            {% endif %}
-          </div>
-          <div class="bc-template-pagination"><span>当前仅编辑默认选中项目</span><div><button type="button" disabled>上一页</button><button type="button" disabled>下一页</button></div></div>
-        </aside>
-        <section class="bc-calc-detail">
-          <header class="bc-detail-context"><div><h2>{{ cycle.name if cycle else '记录周期' }}</h2><p>适用项目：{{ cycle.scope if cycle else '-' }}｜仅保存配置，不计算待更新</p></div><div class="bc-detail-actions"><button class="bc-button bc-button--primary" id="bcSaveCycleButton" type="button">保存周期</button></div></header>
-          <section class="bc-calc-scroll">
-            <section class="bc-calc-section">
-              <div class="bc-panel-title-row"><h3>周期配置</h3><span id="bcCycleSaveStatus">保存到 recording_cycle config</span></div>
-              <div class="bc-info-grid">
-                <div><span>启用</span><label class="bc-inline-check"><input type="checkbox" name="cycle_enabled" {% if cycle_config.enabled %}checked{% endif %}> enabled</label></div>
-                <div><span>周期类型</span><select class="bc-calc-input" name="cycle_type">{% for type in ['daily','weekly','monthly','hours','manual'] %}<option value="{{ type }}" {% if type == cycle_data.type %}selected{% endif %}>{{ type }}</option>{% endfor %}</select></div>
-                <div><span>间隔</span><input class="bc-calc-input" name="cycle_interval" value="{{ cycle_data.interval|default(1) }}"></div>
-                <div><span>宽限天数</span><input class="bc-calc-input" name="cycle_grace_days" value="{{ cycle_data.grace_days|default(0) }}"></div>
-                <div><span>时区</span><input class="bc-calc-input" name="cycle_timezone" value="{{ cycle_data.timezone|default('Asia/Shanghai') }}"></div>
-                <div><span>逾期状态</span><select class="bc-calc-input" name="cycle_status_when_overdue">{% for level in ['normal','pending','warning','abnormal','unconfigured'] %}<option value="{{ level }}" {% if level == cycle_config.status_when_overdue %}selected{% endif %}>{{ level }}</option>{% endfor %}</select></div>
-              </div>
-            </section>
-          </section>
-        </section>
-      </section>
-      <section class="bc-workspace-view" data-view="placeholder">
-        <div class="bc-compact-state" data-placeholder-view>
-          <header><div><h2 id="bcPlaceholderTitle">配置预览</h2><p id="bcPlaceholderDesc">该分类当前作为低频配置入口，后续接入保存、校验和批量维护流程。</p></div><button class="bc-button bc-button--weak" type="button" disabled>维护</button></header>
-          <div class="bc-preview-grid"><div><span>机台配置</span><strong>{{ page_data.summary.machine_count }} 台</strong></div><div><span>Baseline 项目</span><strong>{{ page_data.summary.project_count }} 项</strong></div><div><span>字段模板</span><strong>{{ page_data.summary.template_count }} 个</strong></div></div>
-        </div>
-      </section>
-    </main>
-  </section>
-</div>
-
-<script>
-  window.BASELINE_CONFIG_DATA = {
-    machineCode: {{ (selected_template.machine_code if selected_template else "") | tojson }},
-    sheetCode: {{ (selected_template.sheet_code if selected_template else "") | tojson }},
-    deletedColumns: {{ (page_data.deleted_columns or []) | tojson }},
-    saveColumnsUrl: {{ ("/baseline/api/" ~ selected_template.machine_code ~ "/" ~ selected_template.sheet_code ~ "/config/columns" if selected_template else "") | tojson }},
-    calculationRule: {{ page_data.selected_rule | tojson }},
-    saveCalculationsUrl: {{ (page_data.selected_rule.save_url or "") | tojson }},
-    trendDisplay: {{ (page_data.selected_trend_config.config if page_data.selected_trend_config else {}) | tojson }},
-    saveTrendDisplayUrl: {{ (page_data.selected_trend_config.save_url if page_data.selected_trend_config else "") | tojson }},
-    judgmentRules: {{ (page_data.selected_judgment_config.config if page_data.selected_judgment_config else {}) | tojson }},
-    saveJudgmentRulesUrl: {{ (page_data.selected_judgment_config.save_url if page_data.selected_judgment_config else "") | tojson }},
-    recordingCycle: {{ (page_data.selected_cycle_config.config if page_data.selected_cycle_config else {}) | tojson }},
-    saveRecordingCycleUrl: {{ (page_data.selected_cycle_config.save_url if page_data.selected_cycle_config else "") | tojson }}
-  };
-</script>
+          {% endif %}
+        {% else %}
+          <div class="bc-placeholder">请选择机台和监控项目。</div>
+        {% endif %}
+          <script id="baselineConfigData" type="application/json">{"machineCode":{{ (project.machine_code if project else '')|tojson }},"sheetCode":{{ (project.sheet_code if project else '')|tojson }},"createMachineUrl":"/baseline/api/machines","machineCopySourcesUrl":"/baseline/api/machines/copy-sources","saveColumnsUrl":{{ ('/baseline/api/' ~ project.machine_code ~ '/' ~ project.sheet_code ~ '/config/columns' if project else '')|tojson }},"saveCalculationsUrl":{{ (rule.save_url if rule else '')|tojson }},"testCalculationsUrl":{{ (rule.test_url if rule else '')|tojson }},"saveTrendDisplayUrl":{{ (trend.save_url if trend else '')|tojson }},"saveJudgmentRulesUrl":{{ (judgment.save_url if judgment else '')|tojson }},"saveRecordingCycleUrl":{{ (cycle.save_url if cycle else '')|tojson }},"calculationRule":{{ (rule or {})|tojson }},"judgmentRule":{{ (judgment_rule or {})|tojson }}}</script>
 {% endblock %}
 
 {% block scripts %}
 {{ super() }}
-<script>
-  (function () {
-    const buttons = document.querySelectorAll(".bc-category");
-    const views = document.querySelectorAll(".bc-workspace-view");
-    const title = document.getElementById("bcPlaceholderTitle");
-    const desc = document.getElementById("bcPlaceholderDesc");
-    const descriptions = {
-      machines: "维护设备类型和机台基础信息，供 Baseline 项目绑定使用。",
-      projects: "维护机台下的 Baseline 监控项目、条件对象和字段模板关系。",
-      judgment: "维护异常判定、阈值范围和人工标记规则。",
-      cycle: "维护记录周期，用于判断正常、待更新等状态。"
-    };
-
-    buttons.forEach((button) => {
-      button.addEventListener("click", () => {
-        buttons.forEach((item) => item.classList.toggle("is-active", item === button));
-        const key = button.dataset.category;
-        const target = key === "trend" ? "trend" : key === "templates" ? "templates" : key === "calculations" ? "calculations" : key === "judgment" ? "judgment" : key === "cycle" ? "cycle" : "placeholder";
-        if (target === "placeholder" && title && desc) {
-          title.textContent = button.dataset.label || "配置预览";
-          desc.textContent = descriptions[key] || "该分类当前作为低频配置入口，后续接入保存、校验和批量维护流程。";
-        }
-        views.forEach((view) => view.classList.toggle("is-active", view.dataset.view === target));
-      });
-    });
-
-    const saveButton = document.getElementById("bcSaveColumnsButton");
-    const statusNode = document.getElementById("bcSaveStatus");
-    const saveCalcButton = document.getElementById("bcSaveCalculationsButton");
-    const calcStatusNode = document.getElementById("bcCalculationSaveStatus");
-    const saveTrendButton = document.getElementById("bcSaveTrendButton");
-    const trendStatusNode = document.getElementById("bcTrendSaveStatus");
-    const saveJudgmentButton = document.getElementById("bcSaveJudgmentButton");
-    const judgmentStatusNode = document.getElementById("bcJudgmentSaveStatus");
-    const saveCycleButton = document.getElementById("bcSaveCycleButton");
-    const cycleStatusNode = document.getElementById("bcCycleSaveStatus");
-    const config = window.BASELINE_CONFIG_DATA || {};
-    const allowedTypes = new Set(["date", "text", "number", "percentage", "select", "calculated"]);
-    const allowedSources = new Set(["manual", "system", "calculated"]);
-
-    function readBool(row, name) {
-      return Boolean(row.querySelector(`[name="${name}"]`)?.checked);
-    }
-
-    function setStatus(message, isError) {
-      if (!statusNode) return;
-      statusNode.textContent = message;
-      statusNode.classList.toggle("is-error", Boolean(isError));
-    }
-
-    function setCalcStatus(message, isError) {
-      if (!calcStatusNode) return;
-      calcStatusNode.textContent = message;
-      calcStatusNode.classList.toggle("is-error", Boolean(isError));
-    }
-
-    function setTrendStatus(message, isError) {
-      if (!trendStatusNode) return;
-      trendStatusNode.textContent = message;
-      trendStatusNode.classList.toggle("is-error", Boolean(isError));
-    }
-
-    function setJudgmentStatus(message, isError) {
-      if (!judgmentStatusNode) return;
-      judgmentStatusNode.textContent = message;
-      judgmentStatusNode.classList.toggle("is-error", Boolean(isError));
-    }
-
-    function setCycleStatus(message, isError) {
-      if (!cycleStatusNode) return;
-      cycleStatusNode.textContent = message;
-      cycleStatusNode.classList.toggle("is-error", Boolean(isError));
-    }
-
-    function collectColumns() {
-      const seen = new Set();
-      return Array.from(document.querySelectorAll("[data-field-row]")).map((row, index) => {
-        const key = row.dataset.key || "";
-        const label = row.querySelector('[name="label"]')?.value.trim() || "";
-        const type = row.querySelector('[name="type"]')?.value || "text";
-        const source = row.querySelector('[name="source"]')?.value || "manual";
-        const orderRaw = row.querySelector('[name="order"]')?.value || String(index + 1);
-        const order = Number.parseInt(orderRaw, 10);
-        if (!key) throw new Error("字段编码不能为空");
-        if (seen.has(key)) throw new Error(`字段编码重复：${key}`);
-        seen.add(key);
-        if (!label) throw new Error(`字段 ${key} 的字段名称不能为空`);
-        if (!Number.isFinite(order)) throw new Error(`字段 ${key} 的排序必须是数字`);
-        if (!allowedTypes.has(type)) throw new Error(`字段 ${key} 的数据类型不合法`);
-        if (!allowedSources.has(source)) throw new Error(`字段 ${key} 的来源不合法`);
-        const calculated = type === "calculated" || source === "calculated";
-        return {
-          key,
-          label,
-          type: calculated ? "calculated" : type,
-          unit: row.querySelector('[name="unit"]')?.value.trim() || "",
-          visible: readBool(row, "visible"),
-          export: readBool(row, "export"),
-          required: readBool(row, "required"),
-          importable: calculated ? false : readBool(row, "importable"),
-          source: calculated ? "calculated" : source,
-          system: row.dataset.system === "true" || source === "system",
-          order
-        };
-      }).sort((a, b) => a.order - b.order).map((column, index) => ({ ...column, order: index + 1 }));
-    }
-
-    document.querySelectorAll('[name="type"], [name="source"]').forEach((control) => {
-      control.addEventListener("change", () => {
-        const row = control.closest("[data-field-row]");
-        if (!row) return;
-        const type = row.querySelector('[name="type"]')?.value;
-        const source = row.querySelector('[name="source"]')?.value;
-        const importable = row.querySelector('[name="importable"]');
-        if (importable && (type === "calculated" || source === "calculated")) {
-          importable.checked = false;
-        }
-      });
-    });
-
-    saveButton?.addEventListener("click", async () => {
-      if (!config.saveColumnsUrl) return;
-      saveButton.disabled = true;
-      setStatus("正在保存字段模板...", false);
-      try {
-        const columns = collectColumns();
-        const response = await fetch(config.saveColumnsUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ columns, deleted_columns: config.deletedColumns || [] })
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.ok === false) {
-          throw new Error(result.error || "保存失败");
-        }
-        setStatus("字段模板已保存。刷新页面后仍会保留当前配置。", false);
-      } catch (error) {
-        setStatus(error.message || "保存失败", true);
-      } finally {
-        saveButton.disabled = false;
-      }
-    });
-
-    saveCalcButton?.addEventListener("click", async () => {
-      if (!config.saveCalculationsUrl || !config.calculationRule) return;
-      saveCalcButton.disabled = true;
-      setCalcStatus("正在保存计算规则...", false);
-      try {
-        const rule = {
-          id: config.calculationRule.id || "calculation_rule",
-          name: document.querySelector('[name="calc_name"]')?.value.trim() || "",
-          template_key: config.calculationRule.template_key || `${config.calculationRule.machine_code}/${config.calculationRule.sheet_code}`,
-          output_field: document.querySelector('[name="calc_output_field"]')?.value.trim() || "",
-          formula: document.querySelector('[name="calc_formula"]')?.value.trim() || "",
-          trigger: document.querySelector('[name="calc_trigger"]')?.value || "before_submit",
-          status: document.querySelector('[name="calc_status"]')?.value || "draft"
-        };
-        const response = await fetch(config.saveCalculationsUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rules: [rule] })
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.ok === false) {
-          throw new Error(result.error || "保存失败");
-        }
-        config.calculationRule = { ...config.calculationRule, ...rule };
-        setCalcStatus("计算规则已保存。刷新页面后仍会保留当前配置。", false);
-      } catch (error) {
-        setCalcStatus(error.message || "保存失败", true);
-      } finally {
-        saveCalcButton.disabled = false;
-      }
-    });
-
-    saveTrendButton?.addEventListener("click", async () => {
-      if (!config.saveTrendDisplayUrl) return;
-      saveTrendButton.disabled = true;
-      setTrendStatus("正在保存趋势展示配置...", false);
-      try {
-        const payload = {
-          default_metric: document.querySelector('[name="trend_default_metric"]')?.value || "",
-          selectable_metrics: (document.querySelector('[name="trend_selectable_metrics"]')?.value || "")
-            .split(",").map((item) => item.trim()).filter(Boolean),
-          x_axis_field: document.querySelector('[name="trend_x_axis_field"]')?.value || "",
-          group_field: document.querySelector('[name="trend_group_field"]')?.value || "",
-          show_spec_lines: Boolean(document.querySelector('[name="trend_show_spec_lines"]')?.checked),
-          show_abnormal_points: Boolean(document.querySelector('[name="trend_show_abnormal_points"]')?.checked),
-          show_remark_filter: Boolean(document.querySelector('[name="trend_show_remark_filter"]')?.checked),
-          history_table_columns: (document.querySelector('[name="trend_history_table_columns"]')?.value || "")
-            .split(",").map((item) => item.trim()).filter(Boolean)
-        };
-        const response = await fetch(config.saveTrendDisplayUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.ok === false) {
-          throw new Error(result.error || "保存失败");
-        }
-        config.trendDisplay = result.config || payload;
-        setTrendStatus("趋势展示配置已保存。刷新趋势页后会按当前配置渲染。", false);
-      } catch (error) {
-        setTrendStatus(error.message || "保存失败", true);
-      } finally {
-        saveTrendButton.disabled = false;
-      }
-    });
-
-    saveJudgmentButton?.addEventListener("click", async () => {
-      if (!config.saveJudgmentRulesUrl) return;
-      saveJudgmentButton.disabled = true;
-      setJudgmentStatus("正在保存判定规则...", false);
-      try {
-        const rule = {
-          id: document.querySelector('[name="judgment_id"]')?.value.trim() || "",
-          name: document.querySelector('[name="judgment_name"]')?.value.trim() || "",
-          field: document.querySelector('[name="judgment_field"]')?.value || "",
-          operator: document.querySelector('[name="judgment_operator"]')?.value || "",
-          value: document.querySelector('[name="judgment_value"]')?.value.trim() || "",
-          lower: document.querySelector('[name="judgment_lower"]')?.value.trim() || "",
-          upper: document.querySelector('[name="judgment_upper"]')?.value.trim() || "",
-          level: document.querySelector('[name="judgment_level"]')?.value || "warning",
-          message: document.querySelector('[name="judgment_message"]')?.value.trim() || "",
-          enabled: Boolean(document.querySelector('[name="judgment_enabled"]')?.checked)
-        };
-        const payload = {
-          rules: [rule],
-          default_status: document.querySelector('[name="judgment_default_status"]')?.value || "normal"
-        };
-        const response = await fetch(config.saveJudgmentRulesUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.ok === false) {
-          throw new Error(result.error || "保存失败");
-        }
-        config.judgmentRules = result.config || payload;
-        setJudgmentStatus("判定规则已保存。状态计算接入后生效。", false);
-      } catch (error) {
-        setJudgmentStatus(error.message || "保存失败", true);
-      } finally {
-        saveJudgmentButton.disabled = false;
-      }
-    });
-
-    saveCycleButton?.addEventListener("click", async () => {
-      if (!config.saveRecordingCycleUrl) return;
-      saveCycleButton.disabled = true;
-      setCycleStatus("正在保存记录周期...", false);
-      try {
-        const payload = {
-          enabled: Boolean(document.querySelector('[name="cycle_enabled"]')?.checked),
-          cycle: {
-            type: document.querySelector('[name="cycle_type"]')?.value || "daily",
-            interval: document.querySelector('[name="cycle_interval"]')?.value.trim() || "1",
-            grace_days: document.querySelector('[name="cycle_grace_days"]')?.value.trim() || "0",
-            timezone: document.querySelector('[name="cycle_timezone"]')?.value.trim() || "Asia/Shanghai"
-          },
-          status_when_overdue: document.querySelector('[name="cycle_status_when_overdue"]')?.value || "pending"
-        };
-        const response = await fetch(config.saveRecordingCycleUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.ok === false) {
-          throw new Error(result.error || "保存失败");
-        }
-        config.recordingCycle = result.config || payload;
-        setCycleStatus("记录周期已保存。待更新计算接入后生效。", false);
-      } catch (error) {
-        setCycleStatus(error.message || "保存失败", true);
-      } finally {
-        saveCycleButton.disabled = false;
-      }
-    });
-  })();
-</script>
+<script src="{{ url_for('static', filename='js/baseline_config_workbench.js') }}?v=20260701-field-formats"></script>
 {% endblock %}

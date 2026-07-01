@@ -23,12 +23,15 @@ def machine_baseline_index():
 
 def build_machine_baseline_index() -> dict:
     machines = []
-    for machine_code, config in baseline_services.MODULE_CONFIGS.items():
+    for machine_code, config in baseline_services.runtime_module_configs().items():
         projects = []
         latest_record = ""
         machine_statuses = []
         machine_messages = []
         for sheet_code, sheet_config in config["sheets"].items():
+            project_config = baseline_services.get_project_config(machine_code, sheet_code)
+            if not project_config.get("enabled", True) or not project_config.get("show_on_home", True):
+                continue
             rows = baseline_services.list_rows(machine_code, sheet_code)
             latest = rows[0].get("date", "") if rows else ""
             try:
@@ -51,9 +54,9 @@ def build_machine_baseline_index() -> dict:
                 {
                     "machine_code": machine_code,
                     "sheet_code": sheet_code,
-                    "monitor_project": sheet_config.get("label", sheet_code),
-                    "condition_object": baseline_condition_object(sheet_config),
-                    "field_template": f"{sheet_config.get('label', sheet_code)} 字段模板",
+                    "monitor_project": baseline_services.project_display_name(machine_code, sheet_code, project_config),
+                    "condition_object": baseline_services.project_condition_object(project_config) or baseline_condition_object(sheet_config),
+                    "field_template": baseline_services.field_template_display_name(machine_code, sheet_code),
                     "latest_record": latest_status_record or "-",
                     "latest_record_date": latest_status_record or "",
                     "status": status,
@@ -75,6 +78,9 @@ def build_machine_baseline_index() -> dict:
                         machine_code=machine_code,
                         sheet_code=sheet_code,
                     ),
+                    "allow_submit": bool(project_config.get("allow_submit", True)),
+                    "allow_import": bool(project_config.get("allow_import", True)),
+                    "allow_trend": bool(project_config.get("allow_trend", True)),
                 }
             )
         machine_entry = {
@@ -88,15 +94,7 @@ def build_machine_baseline_index() -> dict:
             "status_messages": machine_messages,
             "projects": projects,
         }
-        if machine_code == "offline-inline":
-            for display_code, display_name in [
-                ("offline-1", "Offline-1"),
-                ("offline-2", "Offline-2"),
-                ("inline", "Inline"),
-            ]:
-                machines.append({**machine_entry, "code": display_code, "name": display_name})
-        else:
-            machines.append(machine_entry)
+        machines.append(machine_entry)
 
     groups = []
     for equipment_type in dict.fromkeys(machine["equipment_type"] for machine in machines):
@@ -145,7 +143,7 @@ def baseline_equipment_type(machine_code: str, config: dict) -> str:
         return "DUV 曝光设备"
     if machine_code in {"ma8", "la200"}:
         return "手动曝光设备"
-    if machine_code == "offline-inline":
+    if machine_code in {"offline-1", "offline-2", "inline"}:
         return "涂胶显影 / 光刻胶"
     if machine_code in {"particle-size", "ellipsometer"}:
         return "颗粒 / 膜厚量测"
@@ -191,7 +189,13 @@ def maintain():
 def baseline_config():
     return render_template(
         "baseline_config.html",
-        page_data=baseline_services.build_baseline_config_workspace_data(),
+        page_data=baseline_services.build_baseline_config_workspace_data(
+            request.args.get("machine_code", ""),
+            request.args.get("sheet_code", ""),
+            request.args.get("category", ""),
+            request.args.get("rule_id", ""),
+            request.args.get("tab", ""),
+        ),
     )
 
 

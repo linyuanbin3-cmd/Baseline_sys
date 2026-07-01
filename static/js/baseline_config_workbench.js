@@ -1,0 +1,410 @@
+(function () {
+  const dataNode = document.getElementById("baselineConfigData");
+  const config = dataNode ? JSON.parse(dataNode.textContent || "{}") : {};
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+  function setStatus(selector, message, ok = true) {
+    const node = typeof selector === "string" ? $(selector) : selector;
+    if (!node) return;
+    node.textContent = message;
+    node.classList.toggle("is-error", !ok);
+    node.classList.toggle("is-success", ok);
+  }
+
+  async function requestJson(url, options) {
+    if (!url) throw new Error("保存地址不存在");
+    const response = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.ok === false) {
+      throw new Error(body.error || body.message || `请求失败 ${response.status}`);
+    }
+    return body;
+  }
+
+  function boolValue(node) {
+    if (!node) return false;
+    if (node.type === "checkbox") return node.checked;
+    return node.value === "true";
+  }
+
+  function requiredBoolValue(selector, root) {
+    const node = $(selector, root);
+    if (!node) throw new Error(`缺少开关控件：${selector}`);
+    return boolValue(node);
+  }
+
+  function initSearch() {
+    const input = $("#bcWorkbenchSearch");
+    if (!input) return;
+    input.addEventListener("input", () => {
+      const keyword = input.value.trim().toLowerCase();
+      $$("[data-workbench-machine], [data-workbench-project]").forEach((node) => {
+        const haystack = node.dataset.searchText || "";
+        node.hidden = keyword && !haystack.includes(keyword);
+      });
+    });
+  }
+
+  function collectColumns() {
+    return $$("#bcFieldRows [data-field-row]").map((row, index) => ({
+      key: $('[name="key"]', row).value.trim(),
+      label: $('[name="label"]', row).value.trim(),
+      type: $('[name="type"]', row).value,
+      unit: $('[name="unit"]', row).value.trim(),
+      required: boolValue($('[name="required"]', row)),
+      source: $('[name="source"]', row).value,
+      importable: boolValue($('[name="importable"]', row)),
+      order: Number(row.dataset.sortOrder || index + 1),
+      sort_order: Number(row.dataset.sortOrder || index + 1),
+    })).filter((item) => item.key);
+  }
+
+  function initFields() {
+    $("#bcAddFieldButton")?.addEventListener("click", () => {
+      const tbody = $("#bcFieldRows");
+      if (!tbody) return;
+      const row = document.createElement("tr");
+      row.dataset.fieldRow = "";
+      row.dataset.sortOrder = String(tbody.children.length + 1);
+      row.innerHTML = `
+        <td><span class="bc-sort-text">${tbody.children.length + 1}</span></td>
+        <td><input name="key" value=""></td>
+        <td><input name="label" value=""></td>
+        <td><span class="bc-select-shell"><select name="type"><option value="text">text</option><option value="number">number</option><option value="float-0">float-0</option><option value="float-00">float-00</option><option value="float-000">float-000</option><option value="percent">percent</option><option value="date">date</option><option value="datetime">datetime</option></select></span></td>
+        <td><span class="bc-select-shell"><select name="source"><option value="manual">manual</option><option value="system">system</option><option value="calculated">calculated</option></select></span></td>
+        <td><input name="unit" value=""></td>
+        <td><input type="checkbox" name="required"></td>
+        <td><input type="checkbox" name="importable" checked></td>
+        <td><button class="bc-text-action" type="button" data-delete-field>删除</button></td>`;
+      tbody.appendChild(row);
+    });
+
+    $("#bcFieldRows")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-delete-field]");
+      if (button) button.closest("[data-field-row]")?.remove();
+    });
+
+    $("#bcSaveColumnsButton")?.addEventListener("click", async () => {
+      try {
+        await requestJson(config.saveColumnsUrl, {
+          method: "POST",
+          body: JSON.stringify({ columns: collectColumns() }),
+        });
+        setStatus("#bcColumnsSaveStatus", "已保存");
+      } catch (error) {
+        setStatus("#bcColumnsSaveStatus", error.message, false);
+      }
+    });
+  }
+
+  function initCalculations() {
+    function calculationRows() {
+      return $$('[data-calculation-row]');
+    }
+
+    function calculationRulePayload(row, index = 0) {
+      return {
+        id: row.dataset.ruleId || `calculation_rule_${index + 1}`,
+        name: $('[name="calculation_name"]', row)?.value.trim(),
+        output_field: $('[name="calculation_output"]', row)?.value.trim(),
+        formula: $('[name="calculation_formula"]', row)?.value.trim(),
+        status: $('[name="calculation_status"]', row)?.value || 'draft',
+      };
+    }
+
+    function collectCalculationRules() {
+      return calculationRows().map((row, index) => calculationRulePayload(row, index)).filter((rule) => (
+        rule.name || rule.output_field || rule.formula
+      ));
+    }
+
+    function formulaInputs(formula) {
+      const functions = new Set(['AVERAGE', 'MAX', 'MIN', 'SUM', 'ABS', 'ROUND', 'RANGE']);
+      const inputs = {};
+      const tokens = String(formula || '').match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
+      tokens.forEach((token) => {
+        if (!functions.has(token.toUpperCase())) inputs[token] = 1;
+      });
+      return inputs;
+    }
+
+    function appendCalculationRow() {
+      const host = $('#bcCalculationRows');
+      if (!host) return;
+      const index = calculationRows().length + 1;
+      const row = document.createElement('div');
+      row.className = 'bc-calculation-row';
+      row.dataset.calculationRow = '';
+      row.dataset.ruleId = `calculation_rule_${Date.now()}`;
+      row.innerHTML = `
+        <div class="bc-info-grid">
+          <label>规则名称<input class="bc-calc-input" name="calculation_name" value="计算 ${index}"></label>
+          <label>输出字段<input class="bc-calc-input" name="calculation_output" value=""></label>
+          <label>状态<span class="bc-select-shell"><select class="bc-calc-input" name="calculation_status"><option value="draft" selected>draft</option><option value="active">active</option><option value="disabled">disabled</option></select></span></label>
+        </div>
+        <label class="bc-form-block">公式<textarea class="bc-formula-textarea" name="calculation_formula"></textarea></label>
+        <button class="bc-text-action bc-calculation-remove" type="button" data-remove-calculation>删除计算</button>`;
+      host.appendChild(row);
+    }
+
+    $('#bcSaveCalculationsButton')?.addEventListener('click', async () => {
+      try {
+        setStatus('#bcCalculationTestResult', '');
+        await requestJson(config.saveCalculationsUrl, { method: 'POST', body: JSON.stringify({ rules: collectCalculationRules() }) });
+        setStatus('#bcCalculationSaveStatus', '已保存');
+      } catch (error) {
+        setStatus('#bcCalculationSaveStatus', error.message, false);
+      }
+    });
+
+    $('#bcTestCalculationButton')?.addEventListener('click', async () => {
+      try {
+        const row = calculationRows()[0];
+        if (!row) throw new Error('请先新增计算规则');
+        const rule = calculationRulePayload(row, 0);
+        const body = await requestJson(config.testCalculationsUrl, {
+          method: 'POST',
+          body: JSON.stringify({
+            output_field: rule.output_field,
+            formula: rule.formula,
+            inputs: formulaInputs(rule.formula),
+          }),
+        });
+        setStatus('#bcCalculationTestResult', `结果：${body.result ?? '-'}`);
+      } catch (error) {
+        setStatus('#bcCalculationTestResult', error.message, false);
+      }
+    });
+
+    $('#bcAddCalculationButton')?.addEventListener('click', appendCalculationRow);
+    $('#bcCalculationRows')?.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-remove-calculation]');
+      if (!button) return;
+      const rows = calculationRows();
+      if (rows.length <= 1) {
+        rows[0]?.querySelectorAll('input, textarea').forEach((node) => { node.value = ''; });
+        return;
+      }
+      button.closest('[data-calculation-row]')?.remove();
+    });
+  }
+
+  function initJudgment() {
+    $("#bcSaveJudgmentButton")?.addEventListener("click", async () => {
+      const lower = $('[name="judgment_min"]')?.value.trim();
+      const upper = $('[name="judgment_max"]')?.value.trim();
+      let operator = "between";
+      let value = undefined;
+      if (lower && !upper) {
+        operator = ">=";
+        value = lower;
+      } else if (!lower && upper) {
+        operator = "<=";
+        value = upper;
+      } else if (!lower && !upper) {
+        setStatus("#bcJudgmentSaveStatus", "请填写下限或上限", false);
+        return;
+      }
+      const rule = {
+        id: config.judgmentRule?.id || "rule_1",
+        name: $('[name="judgment_name"]')?.value.trim(),
+        field: $('[name="judgment_field"]')?.value,
+        operator,
+        value,
+        lower: operator === "between" ? lower : undefined,
+        upper: operator === "between" ? upper : undefined,
+        level: $('[name="judgment_level"]')?.value,
+        enabled: boolValue($('[name="judgment_enabled"]')),
+        message: $('[name="judgment_description"]')?.value.trim(),
+      };
+      try {
+        await requestJson(config.saveJudgmentRulesUrl, { method: "POST", body: JSON.stringify({ rules: [rule] }) });
+        setStatus("#bcJudgmentSaveStatus", "已保存");
+      } catch (error) {
+        setStatus("#bcJudgmentSaveStatus", error.message, false);
+      }
+    });
+  }
+
+  function initTrend() {
+    $("#bcSaveTrendButton")?.addEventListener("click", async () => {
+      const split = (value) => String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
+      const payload = {
+        default_metric: $('[name="trend_default_metric"]')?.value,
+        selectable_metrics: split($('[name="trend_selectable_metrics"]')?.value),
+        x_axis_field: $('[name="trend_x_axis_field"]')?.value,
+        group_field: $('[name="trend_group_field"]')?.value,
+        show_spec_lines: boolValue($('[name="trend_show_spec_lines"]')),
+        show_abnormal_points: boolValue($('[name="trend_show_abnormal_points"]')),
+      };
+      try {
+        await requestJson(config.saveTrendDisplayUrl, { method: "POST", body: JSON.stringify(payload) });
+        setStatus("#bcTrendSaveStatus", "已保存");
+      } catch (error) {
+        setStatus("#bcTrendSaveStatus", error.message, false);
+      }
+    });
+  }
+
+  function initCycle() {
+    $("#bcSaveCycleButton")?.addEventListener("click", async () => {
+      const payload = {
+        enabled: boolValue($('[name="cycle_enabled"]')),
+        cycle: {
+          type: $('[name="cycle_type"]')?.value,
+          interval: Number($('[name="cycle_interval"]')?.value || 1),
+          grace_days: Number($('[name="cycle_grace_days"]')?.value || 0),
+        },
+      };
+      try {
+        await requestJson(config.saveRecordingCycleUrl, { method: "POST", body: JSON.stringify(payload) });
+        setStatus("#bcCycleSaveStatus", "已保存");
+      } catch (error) {
+        setStatus("#bcCycleSaveStatus", error.message, false);
+      }
+    });
+  }
+
+  function collectProject(panel) {
+    const targets = $$("[data-project-target-row]", panel).map((row) => ({
+      value: $('[name="target_value"]', row).value.trim(),
+      label: $('[name="target_label"]', row).value.trim(),
+      enabled: boolValue($('[name="target_enabled"]', row)),
+    })).filter((item) => item.value);
+    return {
+      label: $('[name="project_label"]', panel).value.trim(),
+      enabled: boolValue($('[name="project_enabled"]', panel)),
+      sort_order: Number($('[name="project_sort_order"]', panel).value || 1),
+      targets,
+      show_on_home: requiredBoolValue('[name="project_show_home"]', panel),
+      allow_submit: requiredBoolValue('[name="project_allow_submit"]', panel),
+      allow_import: requiredBoolValue('[name="project_allow_import"]', panel),
+      allow_trend: requiredBoolValue('[name="project_allow_trend"]', panel),
+    };
+  }
+
+  function initProjectSettings() {
+    const panel = $("[data-project-panel]");
+    if (!panel) return;
+    const status = $("[data-project-save-status]");
+
+    panel.addEventListener("click", async (event) => {
+      const add = event.target.closest("[data-add-project-target]");
+      const remove = event.target.closest("[data-remove-project-target]");
+      const save = event.target.closest("[data-save-project-config]");
+      const reset = event.target.closest("[data-reset-project-config]");
+      const disable = event.target.closest("[data-disable-project]");
+
+      if (add) {
+        const tbody = $("[data-project-targets]", panel);
+        const row = document.createElement("tr");
+        row.dataset.projectTargetRow = "";
+        row.innerHTML = '<td><input name="target_value" value=""></td><td><input name="target_label" value=""></td><td><select name="target_enabled"><option value="true" selected>启用</option><option value="false">停用</option></select></td><td><button class="bc-text-action" type="button" data-remove-project-target>删除</button></td>';
+        tbody.appendChild(row);
+      }
+      if (remove) remove.closest("[data-project-target-row]")?.remove();
+      if (save) {
+        try {
+          await requestJson(panel.dataset.saveUrl, { method: "POST", body: JSON.stringify(collectProject(panel)) });
+          setStatus(status, "已保存");
+        } catch (error) {
+          setStatus(status, error.message, false);
+        }
+      }
+      if (reset && confirm("确认重置为默认配置？")) {
+        try {
+          await requestJson(panel.dataset.saveUrl, { method: "DELETE" });
+          window.location.reload();
+        } catch (error) {
+          setStatus(status, error.message, false);
+        }
+      }
+      if (disable && confirm("确认停用该项目？")) {
+        try {
+          const payload = collectProject(panel);
+          payload.enabled = false;
+          await requestJson(panel.dataset.saveUrl, { method: "POST", body: JSON.stringify(payload) });
+          window.location.reload();
+        } catch (error) {
+          setStatus(status, error.message, false);
+        }
+      }
+    });
+  }
+
+  function initProjectArchive() {
+    document.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-archive-project]");
+      if (!button || button.disabled) return;
+      if (!confirm("确认归档该监控项目？归档后运行页入口将不可用。")) return;
+      try {
+        button.disabled = true;
+        await requestJson(button.dataset.archiveUrl, { method: "POST", body: JSON.stringify({}) });
+        window.location.reload();
+      } catch (error) {
+        button.disabled = false;
+        alert(error.message);
+      }
+    });
+  }
+
+  async function initAddMachine() {
+    const button = $("#bcAddMachineButton");
+    if (!button) return;
+
+    button.addEventListener("click", async () => {
+      try {
+        button.disabled = true;
+        const sourceResponse = await requestJson(config.machineCopySourcesUrl, { method: "GET" });
+        const machineCode = (prompt("请输入新机台编码（小写字母、数字、- 或 _）") || "").trim();
+        if (!machineCode) return;
+        const moduleLabel = (prompt("请输入新机台显示名称", machineCode) || machineCode).trim();
+        const equipmentType = (prompt("请输入设备类型/分组", "其他设备") || "其他设备").trim();
+        const payload = {
+          machine_code: machineCode,
+          module_label: moduleLabel,
+          equipment_type: equipmentType,
+        };
+
+        const sources = Array.isArray(sourceResponse.machines) ? sourceResponse.machines : [];
+        const sourceText = sources
+          .map((item) => `${item.machine_code} - ${item.name || item.machine_code}`)
+          .join("\n");
+        if (sources.length && confirm("是否复制已有机台配置？")) {
+          const sourceMachine = (prompt(`请输入复制来源机台编码：\n${sourceText}`, config.machineCode || sources[0].machine_code) || "").trim();
+          if (!sourceMachine) return;
+          payload.source_machine_code = sourceMachine;
+          payload.copy_config = true;
+        } else {
+          payload.sheet_code = (prompt("请输入默认监控项目编码", "default") || "default").trim();
+          payload.sheet_label = (prompt("请输入默认监控项目名称", "Default") || "Default").trim();
+        }
+
+        const result = await requestJson(config.createMachineUrl, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        window.location.href = result.url || `/maintain/baseline-config?machine_code=${encodeURIComponent(machineCode)}&tab=fields`;
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  initSearch();
+  initAddMachine();
+  initFields();
+  initCalculations();
+  initJudgment();
+  initTrend();
+  initCycle();
+  initProjectSettings();
+  initProjectArchive();
+})();
