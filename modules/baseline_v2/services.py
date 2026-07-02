@@ -2262,12 +2262,8 @@ def build_baseline_config_workspace_data(
     selected_rule_id = clean_text(selected_rule_id)
     selected_rule = next(
         (rule for rule in calculation_rules if rule.get("id") == selected_rule_id),
-        calculation_rules[0],
+        None,
     )
-    if selected_rule:
-        calculation_rules = [selected_rule] + [
-            rule for rule in calculation_rules if rule.get("id") != selected_rule.get("id")
-        ]
     selected_machine_code = clean_text(selected_machine_code).lower()
     selected_sheet_code = clean_text(selected_sheet_code).lower()
     project_machines = []
@@ -2364,22 +2360,24 @@ def build_baseline_config_workspace_data(
                 and item.get("sheet_code") == selected_trend_config.get("sheet_code")
             )
         ]
+    project_calculation_rules = [
+        rule
+        for rule in calculation_rules
+        if rule.get("machine_code") == selected_machine_code
+        and rule.get("sheet_code") == selected_sheet_code
+    ]
     selected_rule = next(
         (
             rule
-            for rule in calculation_rules
+            for rule in project_calculation_rules
             if (
                 (selected_rule_id and rule.get("id") == selected_rule_id)
-                or (
-                    not selected_rule_id
-                    and rule.get("machine_code") == selected_machine_code
-                    and rule.get("sheet_code") == selected_sheet_code
-                )
+                or not selected_rule_id
             )
         ),
         selected_rule,
     )
-    if selected_rule:
+    if selected_rule and selected_rule in project_calculation_rules:
         calculation_rules = [selected_rule] + [
             rule for rule in calculation_rules if rule.get("id") != selected_rule.get("id")
         ]
