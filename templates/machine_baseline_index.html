@@ -247,7 +247,7 @@
     height: 36px;
     padding: 0 10px;
     border-bottom: 1px solid #edf0f5;
-    text-align: left;
+    text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -308,7 +308,9 @@
 
   .machine-actions {
     display: inline-flex;
+    justify-content: center;
     gap: 10px;
+    width: 100%;
   }
 
   .machine-actions a {
@@ -422,6 +424,14 @@
 
       <div class="machine-project-wrap">
         <table class="machine-project-table">
+          <colgroup>
+            <col style="width: 17%;">
+            <col style="width: 17%;">
+            <col style="width: 17%;">
+            <col style="width: 17%;">
+            <col style="width: 150px;">
+            <col>
+          </colgroup>
           <thead>
             <tr>
               <th>监控项目</th>

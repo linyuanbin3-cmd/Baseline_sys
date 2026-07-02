@@ -106,12 +106,11 @@
           </header>
           <nav class="bc-config-tabs">
             {% for tab in page_data.config_tabs %}
-              <a class="{% if page_data.selected_tab == tab.key %}is-active{% endif %}" href="/maintain/baseline-config?machine_code={{ machine.code if machine else project.machine_code }}&sheet_code={{ project.sheet_code }}&tab={{ tab.key }}">{{ tab.label }}</a>
+              <a class="{% if page_data.selected_tab == tab.key %}is-active{% endif %}" href="/maintain/baseline-config?machine_code={{ machine.code if machine else project.machine_code }}&sheet_code={{ project.sheet_code }}&tab={{ tab.key }}" data-config-tab="{{ tab.key }}">{{ tab.label }}</a>
             {% endfor %}
           </nav>
 
-          {% if page_data.selected_tab == 'fields' %}
-            <section class="bc-config-tab-panel is-active" data-tab-panel="fields">
+          <section class="bc-config-tab-panel {% if page_data.selected_tab == 'fields' %}is-active{% endif %}" data-tab-panel="fields">
               <div class="bc-panel-title-row"><h3>字段维护</h3><span id="bcColumnsSaveStatus">保存到 columns config</span></div>
               <div class="bc-table-wrap">
                 <table class="bc-field-table">
@@ -130,8 +129,8 @@
                   </thead>
                   <tbody id="bcFieldRows">
                     {% for field in template.fields %}
-                      <tr data-field-row data-sort-order="{{ field.sort_order|default(loop.index) }}">
-                        <td><span class="bc-sort-text">{{ field.sort_order|default('-') }}</span></td>
+                      <tr data-field-row data-sort-order="{{ field.sort_order|default(field.order|default(loop.index)) }}">
+                        <td><input class="bc-sort-input" name="sort_order" type="number" min="1" step="1" value="{{ field.sort_order|default(field.order|default(loop.index)) }}" aria-label="排序"></td>
                         <td><input name="key" value="{{ field.key }}" {% if field.source == 'system' %}readonly{% endif %}></td>
                         <td><input name="label" value="{{ field.label }}"></td>
                         <td><span class="bc-select-shell"><select name="type">{% for type in ['text','number','float-0','float-00','float-000','percent','date','datetime'] %}<option value="{{ type }}" {% if type == field.type %}selected{% endif %}>{{ type }}</option>{% endfor %}</select></span></td>
@@ -146,9 +145,8 @@
                 </table>
               </div>
               <footer class="bc-config-footer"><button class="bc-button" id="bcAddFieldButton" type="button">新增字段</button><button class="bc-button bc-button--primary" id="bcSaveColumnsButton" type="button">保存字段维护</button></footer>
-            </section>
-          {% elif page_data.selected_tab == 'calculations' %}
-            <section class="bc-config-tab-panel is-active" data-tab-panel="calculations">
+          </section>
+          <section class="bc-config-tab-panel {% if page_data.selected_tab == 'calculations' %}is-active{% endif %}" data-tab-panel="calculations">
               <div class="bc-panel-title-row"><h3>计算公式</h3><span id="bcCalculationSaveStatus">保存到 calculations config</span></div>
               <div id="bcCalculationRows">
                 {% for item in page_data.calculation_rules if item.machine_code == project.machine_code and item.sheet_code == project.sheet_code %}
@@ -174,9 +172,8 @@
                 {% endfor %}
               </div>
               <footer class="bc-config-footer"><button class="bc-button" id="bcAddCalculationButton" type="button">新增计算</button><button class="bc-button" id="bcTestCalculationButton" type="button">测试公式</button><button class="bc-button bc-button--primary" id="bcSaveCalculationsButton" type="button">保存计算公式</button><span id="bcCalculationTestResult"></span></footer>
-            </section>
-          {% elif page_data.selected_tab == 'judgment' %}
-            <section class="bc-config-tab-panel is-active" data-tab-panel="judgment">
+          </section>
+          <section class="bc-config-tab-panel {% if page_data.selected_tab == 'judgment' %}is-active{% endif %}" data-tab-panel="judgment">
               <div class="bc-panel-title-row"><h3>判定规则</h3><span id="bcJudgmentSaveStatus">保存到 judgment_rules config</span></div>
               <div class="bc-info-grid">
                 <label>规则名称<input class="bc-calc-input" name="judgment_name" value="{{ judgment_rule.name|default('') }}"></label>
@@ -190,9 +187,8 @@
                 <label>说明<input class="bc-calc-input" name="judgment_description" value="{{ judgment_rule.message|default('') }}"></label>
               </div>
               <footer class="bc-config-footer"><button class="bc-button bc-button--primary" id="bcSaveJudgmentButton" type="button">保存判定规则</button></footer>
-            </section>
-          {% elif page_data.selected_tab == 'trend' %}
-            <section class="bc-config-tab-panel is-active" data-tab-panel="trend">
+          </section>
+          <section class="bc-config-tab-panel {% if page_data.selected_tab == 'trend' %}is-active{% endif %}" data-tab-panel="trend">
               <div class="bc-panel-title-row"><h3>趋势图配置</h3><span id="bcTrendSaveStatus">保存到 trend_display config</span></div>
               <div class="bc-table-wrap"><table class="bc-field-table bc-trend-config-table"><tbody>
                 <tr><td>默认指标</td><td><span class="bc-select-shell"><select class="bc-calc-input" name="trend_default_metric">{% for metric in trend.metrics %}<option value="{{ metric.key }}" {% if metric.key == trend_config.default_metric %}selected{% endif %}>{{ metric.label }}</option>{% endfor %}</select></span></td></tr>
@@ -203,9 +199,8 @@
                 <tr><td>异常点</td><td><label><input type="checkbox" name="trend_show_abnormal_points" {% if trend_config.show_abnormal_points %}checked{% endif %}> 显示异常点</label></td></tr>
               </tbody></table></div>
               <footer class="bc-config-footer"><a class="bc-button" href="{{ trend.preview_url if trend else '#' }}">预览趋势</a><button class="bc-button bc-button--primary" id="bcSaveTrendButton" type="button">保存趋势图配置</button></footer>
-            </section>
-          {% elif page_data.selected_tab == 'cycle' %}
-            <section class="bc-config-tab-panel is-active" data-tab-panel="cycle">
+          </section>
+          <section class="bc-config-tab-panel {% if page_data.selected_tab == 'cycle' %}is-active{% endif %}" data-tab-panel="cycle">
               <div class="bc-panel-title-row"><h3>记录周期</h3><span id="bcCycleSaveStatus">保存到 recording_cycle config</span></div>
               <div class="bc-info-grid">
                 <label>状态<span class="bc-select-shell"><select class="bc-calc-input" name="cycle_enabled"><option value="true" {% if cycle_config.enabled %}selected{% endif %}>启用</option><option value="false" {% if not cycle_config.enabled %}selected{% endif %}>停用</option></select></span></label>
@@ -214,9 +209,8 @@
                 <label>宽限天数<input class="bc-calc-input" name="cycle_grace_days" value="{{ cycle_data.grace_days|default(0) }}"></label>
               </div>
               <footer class="bc-config-footer"><button class="bc-button bc-button--primary" id="bcSaveCycleButton" type="button">保存记录周期</button></footer>
-            </section>
-          {% else %}
-            <section class="bc-config-tab-panel is-active" data-tab-panel="settings">
+          </section>
+          <section class="bc-config-tab-panel {% if page_data.selected_tab == 'settings' %}is-active{% endif %}" data-tab-panel="settings">
               <div class="bc-panel-title-row"><h3>项目设置</h3><span data-project-save-status></span></div>
               <div class="bc-project-config-panel" data-project-panel data-save-url="{{ project.save_url }}" data-default-config='{{ project.default_config | tojson | forceescape }}'>
                 <section class="bc-project-config-section"><h3>项目开关与条件对象</h3><div class="bc-project-form-grid"><label>项目名称<input name="project_label" value="{{ project.project_name }}"></label><label>项目编码<input name="project_code" value="{{ project.project_code }}" readonly></label><label>所属机台<input name="project_machine" value="{{ machine.name if machine else project.machine_name }}" readonly></label><label>状态<span class="bc-select-shell"><select name="project_enabled"><option value="true" {% if project.enabled %}selected{% endif %}>启用</option><option value="false" {% if not project.enabled %}selected{% endif %}>停用</option></select></span></label><label>排序<input name="project_sort_order" type="number" min="1" step="1" value="{{ project.sort_order }}"></label><label>配置来源<input name="project_source" value="{{ project.source_label }}" readonly></label></div></section>
@@ -224,12 +218,11 @@
                 <section class="bc-project-config-section"><h3>入口开关</h3><div class="bc-project-check-grid"><label><input type="checkbox" name="project_show_home" {% if project.show_on_machine_home %}checked{% endif %}> 显示在机台首页</label><label><input type="checkbox" name="project_allow_submit" {% if project.allow_submit %}checked{% endif %}> 允许提交数据</label><label><input type="checkbox" name="project_allow_import" {% if project.allow_import %}checked{% endif %}> 允许导入数据</label><label><input type="checkbox" name="project_allow_trend" {% if project.allow_trend %}checked{% endif %}> 显示趋势入口</label></div></section>
                 <footer class="bc-project-panel-footer"><button class="bc-button bc-button--primary" type="button" data-save-project-config>保存当前配置</button><button class="bc-button" type="button" data-reset-project-config>重置为默认配置</button><button class="bc-button bc-button--danger-weak" type="button" data-disable-project>停用项目</button></footer>
               </div>
-            </section>
-          {% endif %}
+          </section>
         {% else %}
           <div class="bc-placeholder">请选择机台和监控项目。</div>
         {% endif %}
-          <script id="baselineConfigData" type="application/json">{"machineCode":{{ (project.machine_code if project else '')|tojson }},"sheetCode":{{ (project.sheet_code if project else '')|tojson }},"createMachineUrl":"/baseline/api/machines","machineCopySourcesUrl":"/baseline/api/machines/copy-sources","saveColumnsUrl":{{ ('/baseline/api/' ~ project.machine_code ~ '/' ~ project.sheet_code ~ '/config/columns' if project else '')|tojson }},"saveCalculationsUrl":{{ (rule.save_url if rule else '')|tojson }},"testCalculationsUrl":{{ (rule.test_url if rule else '')|tojson }},"saveTrendDisplayUrl":{{ (trend.save_url if trend else '')|tojson }},"saveJudgmentRulesUrl":{{ (judgment.save_url if judgment else '')|tojson }},"saveRecordingCycleUrl":{{ (cycle.save_url if cycle else '')|tojson }},"calculationRule":{{ (rule or {})|tojson }},"judgmentRule":{{ (judgment_rule or {})|tojson }}}</script>
+          <script id="baselineConfigData" type="application/json">{"machineCode":{{ (project.machine_code if project else '')|tojson }},"sheetCode":{{ (project.sheet_code if project else '')|tojson }},"createMachineUrl":"/baseline/api/machines","machineCopySourcesUrl":"/baseline/api/machines/copy-sources","saveColumnsUrl":{{ ('/baseline/api/' ~ project.machine_code ~ '/' ~ project.sheet_code ~ '/config/columns' if project else '')|tojson }},"saveCalculationsUrl":{{ (rule.save_url if rule else '')|tojson }},"testCalculationsUrl":{{ (rule.test_url if rule else '')|tojson }},"saveTrendDisplayUrl":{{ (trend.save_url if trend else '')|tojson }},"saveJudgmentRulesUrl":{{ (judgment.save_url if judgment else '')|tojson }},"saveRecordingCycleUrl":{{ (cycle.save_url if cycle else '')|tojson }},"calculationRule":{{ (rule or {})|tojson }},"judgmentRule":{{ (judgment_rule or {})|tojson }},"availableFields":{{ (page_data.available_fields or [])|tojson }},"formulaFunctions":{{ (page_data.formula_functions or [])|tojson }}}</script>
 {% endblock %}
 
 {% block scripts %}

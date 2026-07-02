@@ -13,8 +13,7 @@ def _data_dir() -> Path:
     if root:
         path = Path(root)
     else:
-        path = Path(os.environ.get("LOCALAPPDATA", Path(sys.executable).resolve().parent))
-        path = path / "PhotolithResistManager"
+        path = Path(sys.executable).resolve().parent
     path.mkdir(parents=True, exist_ok=True)
     return path
 

@@ -50,18 +50,71 @@
     });
   }
 
+  function initTabs() {
+    const tabs = $$("[data-config-tab]");
+    const panels = $$("[data-tab-panel]");
+    if (!tabs.length || !panels.length) return;
+
+    const activateTab = (key, syncUrl = true) => {
+      tabs.forEach((tab) => {
+        tab.classList.toggle("is-active", tab.dataset.configTab === key);
+      });
+      panels.forEach((panel) => {
+        panel.classList.toggle("is-active", panel.dataset.tabPanel === key);
+      });
+      if (syncUrl) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", key);
+        window.history.replaceState({}, "", url);
+      }
+    };
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", (event) => {
+        event.preventDefault();
+        activateTab(tab.dataset.configTab);
+      });
+    });
+
+    const initialTab =
+      new URL(window.location.href).searchParams.get("tab") ||
+      tabs.find((tab) => tab.classList.contains("is-active"))?.dataset.configTab ||
+      tabs[0].dataset.configTab;
+    activateTab(initialTab, false);
+  }
+
   function collectColumns() {
-    return $$("#bcFieldRows [data-field-row]").map((row, index) => ({
-      key: $('[name="key"]', row).value.trim(),
-      label: $('[name="label"]', row).value.trim(),
-      type: $('[name="type"]', row).value,
-      unit: $('[name="unit"]', row).value.trim(),
-      required: boolValue($('[name="required"]', row)),
-      source: $('[name="source"]', row).value,
-      importable: boolValue($('[name="importable"]', row)),
-      order: Number(row.dataset.sortOrder || index + 1),
-      sort_order: Number(row.dataset.sortOrder || index + 1),
-    })).filter((item) => item.key);
+    sortFieldRows();
+    return $$("#bcFieldRows [data-field-row]").map((row, index) => {
+      const order = Number($('[name="sort_order"]', row)?.value || row.dataset.sortOrder || index + 1);
+      return {
+        key: $('[name="key"]', row).value.trim(),
+        label: $('[name="label"]', row).value.trim(),
+        type: $('[name="type"]', row).value,
+        unit: $('[name="unit"]', row).value.trim(),
+        required: boolValue($('[name="required"]', row)),
+        source: $('[name="source"]', row).value,
+        importable: boolValue($('[name="importable"]', row)),
+        order,
+        sort_order: order,
+      };
+    }).filter((item) => item.key);
+  }
+
+  function sortFieldRows() {
+    const tbody = $("#bcFieldRows");
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll("[data-field-row]"));
+    rows
+      .map((row, index) => {
+        const value = Number($('[name="sort_order"]', row)?.value || row.dataset.sortOrder || index + 1);
+        return { row, index, order: Number.isFinite(value) && value > 0 ? value : Number.MAX_SAFE_INTEGER };
+      })
+      .sort((left, right) => left.order - right.order || left.index - right.index)
+      .forEach(({ row, order }) => {
+        if (order !== Number.MAX_SAFE_INTEGER) row.dataset.sortOrder = String(order);
+        tbody.appendChild(row);
+      });
   }
 
   function initFields() {
@@ -72,7 +125,7 @@
       row.dataset.fieldRow = "";
       row.dataset.sortOrder = String(tbody.children.length + 1);
       row.innerHTML = `
-        <td><span class="bc-sort-text">${tbody.children.length + 1}</span></td>
+        <td><input class="bc-sort-input" name="sort_order" type="number" min="1" step="1" value="${tbody.children.length + 1}" aria-label="排序"></td>
         <td><input name="key" value=""></td>
         <td><input name="label" value=""></td>
         <td><span class="bc-select-shell"><select name="type"><option value="text">text</option><option value="number">number</option><option value="float-0">float-0</option><option value="float-00">float-00</option><option value="float-000">float-000</option><option value="percent">percent</option><option value="date">date</option><option value="datetime">datetime</option></select></span></td>
@@ -82,6 +135,10 @@
         <td><input type="checkbox" name="importable" checked></td>
         <td><button class="bc-text-action" type="button" data-delete-field>删除</button></td>`;
       tbody.appendChild(row);
+    });
+
+    $("#bcFieldRows")?.addEventListener("input", (event) => {
+      if (event.target.matches('[name="sort_order"]')) sortFieldRows();
     });
 
     $("#bcFieldRows")?.addEventListener("click", (event) => {
@@ -103,8 +160,21 @@
   }
 
   function initCalculations() {
+    let activeCalculationRow = null;
+    let formulaSuggestBox = null;
+    const formulaFunctions = Array.isArray(config.formulaFunctions) ? config.formulaFunctions : [];
+    const formulaFunctionNames = new Set(formulaFunctions.map((item) => String(item.name || item).toUpperCase()));
+    const formulaFields = (Array.isArray(config.availableFields) ? config.availableFields : []).filter((field) => {
+      const type = String(field.type || '').toLowerCase();
+      return ['number', 'calculated', 'percent', 'percentage', 'float-0', 'float-00', 'float-000'].includes(type);
+    });
+
     function calculationRows() {
       return $$('[data-calculation-row]');
+    }
+
+    function activeRow() {
+      return activeCalculationRow?.isConnected ? activeCalculationRow : calculationRows()[0];
     }
 
     function calculationRulePayload(row, index = 0) {
@@ -124,13 +194,157 @@
     }
 
     function formulaInputs(formula) {
-      const functions = new Set(['AVERAGE', 'MAX', 'MIN', 'SUM', 'ABS', 'ROUND', 'RANGE']);
       const inputs = {};
       const tokens = String(formula || '').match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
       tokens.forEach((token) => {
-        if (!functions.has(token.toUpperCase())) inputs[token] = 1;
+        if (!formulaFunctionNames.has(token.toUpperCase())) inputs[token] = 1;
       });
       return inputs;
+    }
+
+    function suggestionItems(query) {
+      const normalized = String(query || '').toLowerCase();
+      const functionItems = formulaFunctions.map((item) => ({
+        type: 'function',
+        value: String(item.name || item),
+        title: String(item.name || item),
+        detail: item.signature || '',
+        description: item.description || '',
+      }));
+      const fieldItems = formulaFields.map((field) => ({
+        type: 'field',
+        value: String(field.key || field),
+        title: String(field.label || field.key || field),
+        detail: String(field.key || field),
+        description: field.type ? `字段类型：${field.type}` : '',
+      }));
+      return [...functionItems, ...fieldItems].filter((item) => {
+        if (!normalized) return true;
+        return item.value.toLowerCase().includes(normalized)
+          || item.title.toLowerCase().includes(normalized)
+          || item.detail.toLowerCase().includes(normalized);
+      }).slice(0, 12);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function ensureSuggestBox() {
+      if (formulaSuggestBox) return formulaSuggestBox;
+      formulaSuggestBox = document.createElement('div');
+      formulaSuggestBox.className = 'bc-formula-suggest';
+      formulaSuggestBox.hidden = true;
+      document.body.appendChild(formulaSuggestBox);
+      return formulaSuggestBox;
+    }
+
+    function currentToken(textarea) {
+      const beforeCaret = textarea.value.slice(0, textarea.selectionStart || 0);
+      const match = beforeCaret.match(/([A-Za-z_][A-Za-z0-9_]*)$/);
+      if (match) return { value: match[1], start: beforeCaret.length - match[1].length };
+      if (beforeCaret.endsWith('=')) return { value: '', start: beforeCaret.length };
+      return null;
+    }
+
+    function hideSuggestions() {
+      if (formulaSuggestBox) formulaSuggestBox.hidden = true;
+    }
+
+    function moveSuggestion(box, step) {
+      const items = $$('.bc-formula-suggest-item', box);
+      if (!items.length) return;
+      const current = items.findIndex((item) => item.classList.contains('is-active'));
+      const next = current < 0 ? 0 : (current + step + items.length) % items.length;
+      items.forEach((item, index) => item.classList.toggle('is-active', index === next));
+      items[next].scrollIntoView({ block: 'nearest' });
+    }
+
+    function insertSuggestion(textarea, item) {
+      const token = currentToken(textarea) || { value: '', start: textarea.selectionStart || 0 };
+      const end = textarea.selectionStart || 0;
+      const insert = item.type === 'function' ? `${item.value}(` : item.value;
+      textarea.value = `${textarea.value.slice(0, token.start)}${insert}${textarea.value.slice(end)}`;
+      const caret = token.start + insert.length;
+      textarea.focus();
+      textarea.setSelectionRange(caret, caret);
+      hideSuggestions();
+    }
+
+    function showSuggestions(textarea) {
+      const token = currentToken(textarea);
+      if (!token) {
+        hideSuggestions();
+        return;
+      }
+      const items = suggestionItems(token.value);
+      if (!items.length) {
+        hideSuggestions();
+        return;
+      }
+      const box = ensureSuggestBox();
+      box.innerHTML = items.map((item, index) => `
+        <button class="bc-formula-suggest-item ${index === 0 ? 'is-active' : ''}" type="button" data-index="${index}">
+          <span class="bc-formula-suggest-kind">${item.type === 'function' ? 'fx' : '字段'}</span>
+          <span class="bc-formula-suggest-main">${escapeHtml(item.title)}</span>
+          <span class="bc-formula-suggest-detail">${escapeHtml(item.detail)}</span>
+          ${item.description ? `<span class="bc-formula-suggest-desc">${escapeHtml(item.description)}</span>` : ''}
+        </button>`).join('');
+      box._items = items;
+      box._textarea = textarea;
+      const rect = textarea.getBoundingClientRect();
+      box.style.left = `${rect.left + window.scrollX}px`;
+      box.style.top = `${rect.bottom + window.scrollY + 4}px`;
+      box.style.width = `${Math.min(rect.width, 520)}px`;
+      box.hidden = false;
+    }
+
+    function setupFormulaEditor(row) {
+      const textarea = $('[name="calculation_formula"]', row);
+      if (!textarea || textarea.dataset.formulaEditorReady) return;
+      textarea.dataset.formulaEditorReady = 'true';
+      textarea.setAttribute('autocomplete', 'off');
+      textarea.addEventListener('focus', () => {
+        activeCalculationRow = row;
+        showSuggestions(textarea);
+      });
+      textarea.addEventListener('input', () => {
+        activeCalculationRow = row;
+        showSuggestions(textarea);
+      });
+      textarea.addEventListener('keydown', (event) => {
+        const box = ensureSuggestBox();
+        if (box.hidden) return;
+        const active = $('.bc-formula-suggest-item.is-active', box);
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          moveSuggestion(box, 1);
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          moveSuggestion(box, -1);
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          hideSuggestions();
+          return;
+        }
+        if ((event.key === 'Enter' || event.key === 'Tab') && active) {
+          event.preventDefault();
+          insertSuggestion(textarea, box._items[Number(active.dataset.index)]);
+        }
+      });
+    }
+
+    function setupFormulaEditors() {
+      calculationRows().forEach(setupFormulaEditor);
     }
 
     function appendCalculationRow() {
@@ -150,6 +364,9 @@
         <label class="bc-form-block">公式<textarea class="bc-formula-textarea" name="calculation_formula"></textarea></label>
         <button class="bc-text-action bc-calculation-remove" type="button" data-remove-calculation>删除计算</button>`;
       host.appendChild(row);
+      setupFormulaEditor(row);
+      activeCalculationRow = row;
+      $('[name="calculation_formula"]', row)?.focus();
     }
 
     $('#bcSaveCalculationsButton')?.addEventListener('click', async () => {
@@ -164,9 +381,9 @@
 
     $('#bcTestCalculationButton')?.addEventListener('click', async () => {
       try {
-        const row = calculationRows()[0];
+        const row = activeRow();
         if (!row) throw new Error('请先新增计算规则');
-        const rule = calculationRulePayload(row, 0);
+        const rule = calculationRulePayload(row, calculationRows().indexOf(row));
         const body = await requestJson(config.testCalculationsUrl, {
           method: 'POST',
           body: JSON.stringify({
@@ -192,6 +409,22 @@
       }
       button.closest('[data-calculation-row]')?.remove();
     });
+    $('#bcCalculationRows')?.addEventListener('focusin', (event) => {
+      const row = event.target.closest('[data-calculation-row]');
+      if (row) activeCalculationRow = row;
+    });
+    ensureSuggestBox().addEventListener('mousedown', (event) => {
+      const button = event.target.closest('[data-index]');
+      if (!button || !formulaSuggestBox?._textarea) return;
+      event.preventDefault();
+      insertSuggestion(formulaSuggestBox._textarea, formulaSuggestBox._items[Number(button.dataset.index)]);
+    });
+    document.addEventListener('mousedown', (event) => {
+      if (!formulaSuggestBox || formulaSuggestBox.hidden) return;
+      if (event.target.closest('.bc-formula-suggest') || event.target.closest('[name="calculation_formula"]')) return;
+      hideSuggestions();
+    });
+    setupFormulaEditors();
   }
 
   function initJudgment() {
@@ -399,6 +632,7 @@
   }
 
   initSearch();
+  initTabs();
   initAddMachine();
   initFields();
   initCalculations();

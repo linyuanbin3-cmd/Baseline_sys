@@ -517,8 +517,13 @@
 }
 
 .bc-config-tab-panel {
+  display: none;
   padding: 0;
   background: #fff;
+}
+
+.bc-config-tab-panel.is-active {
+  display: block;
 }
 
 .bc-field-table input,
@@ -637,6 +642,23 @@
   font-weight: 650;
 }
 
+[data-tab-panel="fields"] .bc-field-table .bc-sort-input {
+  width: 5ch;
+  min-width: 5ch;
+  max-width: 5ch;
+  padding: 0 2px;
+  margin: 0 auto;
+  appearance: textfield;
+  -moz-appearance: textfield;
+  text-align: center;
+}
+
+[data-tab-panel="fields"] .bc-field-table .bc-sort-input::-webkit-outer-spin-button,
+[data-tab-panel="fields"] .bc-field-table .bc-sort-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .bc-text-action {
   padding: 0;
   border: 0;
@@ -701,6 +723,71 @@
   border-radius: 4px;
   padding: 10px;
   font-family: Consolas, monospace;
+}
+
+.bc-formula-textarea:focus {
+  outline: 2px solid rgba(79, 111, 245, 0.18);
+  border-color: #5b74f5;
+}
+
+.bc-formula-suggest {
+  position: absolute;
+  z-index: 40;
+  max-height: 292px;
+  overflow: auto;
+  border: 1px solid #d8dee8;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(17, 24, 39, 0.14);
+  padding: 6px;
+}
+
+.bc-formula-suggest-item {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) minmax(110px, auto);
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  color: #111827;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bc-formula-suggest-item:hover,
+.bc-formula-suggest-item.is-active {
+  background: #eef3ff;
+}
+
+.bc-formula-suggest-kind {
+  color: #4f6ff5;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.bc-formula-suggest-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.bc-formula-suggest-detail {
+  color: #6b7280;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bc-formula-suggest-desc {
+  grid-column: 2 / 4;
+  color: #6b7280;
+  font-size: 12px;
 }
 
 .bc-config-footer,
@@ -1491,21 +1578,6 @@
   margin-top: 5px;
   color: #111827;
   font-size: 13px;
-}
-
-.bc-formula-editor {
-  width: 100%;
-  height: 92px;
-  margin-top: 8px;
-  padding: 10px;
-  resize: none;
-  border: 1px solid #e5e7eb;
-  border-radius: 5px;
-  background: #fbfcfe;
-  color: #111827;
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .bc-calc-input {

@@ -38,6 +38,17 @@ FORMULA_FUNCTIONS = {
     "RANGE": lambda values: max(values) - min(values),
 }
 
+FORMULA_FUNCTION_META = [
+    {"name": "AVERAGE", "signature": "AVERAGE(value1, value2, ...)", "description": "计算平均值"},
+    {"name": "SUM", "signature": "SUM(value1, value2, ...)", "description": "计算求和"},
+    {"name": "MAX", "signature": "MAX(value1, value2, ...)", "description": "取最大值"},
+    {"name": "MIN", "signature": "MIN(value1, value2, ...)", "description": "取最小值"},
+    {"name": "COUNT", "signature": "COUNT(value1, value2, ...)", "description": "统计参数数量"},
+    {"name": "ROUND", "signature": "ROUND(value, digits)", "description": "按位数四舍五入"},
+    {"name": "ABS", "signature": "ABS(value)", "description": "取绝对值"},
+    {"name": "RANGE", "signature": "RANGE(value1, value2, ...)", "description": "最大值减最小值"},
+]
+
 
 OFFLINE_1_SHEET_CONFIGS = {
     "az6112": {"label": "AZ6112", "targets": [1000, 1500, 2000, 3000]},
@@ -2428,8 +2439,8 @@ def build_baseline_config_workspace_data(
         "selected_trend_config": selected_trend_config,
         "selected_judgment_config": selected_judgment_config,
         "selected_cycle_config": selected_cycle_config,
-        "available_fields": selected_rule.get("fields") or formula_fields,
-        "formula_functions": ["MAX", "MIN", "AVERAGE", "ROUND", "ABS", "SUM", "COUNT"],
+        "available_fields": selected_template.get("fields") if selected_template else [],
+        "formula_functions": FORMULA_FUNCTION_META,
         "test_inputs": [
             {"key": "C", "value": "1508"},
             {"key": "TC", "value": "1513"},
@@ -2558,7 +2569,8 @@ def field_template_fields(columns: list[dict]) -> list[dict]:
         )
         result.append(
             {
-                "order": col.get("order") or index,
+                "order": col.get("order") or col.get("sort_order") or index,
+                "sort_order": col.get("sort_order") or col.get("order") or index,
                 "key": col.get("key"),
                 "label": col.get("label") or col.get("key"),
                 "type": field_type,
@@ -2984,6 +2996,10 @@ def safe_formula_eval(expression: str, row: dict) -> float:
 
 
 def normalize_formula_functions(expression: str) -> str:
+    expression = clean_text(expression)
+    if expression.startswith("="):
+        expression = expression[1:].lstrip()
+
     def replace(match: re.Match) -> str:
         name = match.group(1)
         return f"{name.upper()}("
@@ -4468,10 +4484,10 @@ def normalize_column_order(columns: list[dict]) -> list[dict]:
     indexed_columns = []
     for index, col in enumerate(columns, start=1):
         try:
-            order = int(col.get("order") or index)
+            order = int(col.get("order") or col.get("sort_order") or index)
         except (TypeError, ValueError):
             order = index
-        indexed_columns.append(({**col, "order": order}, index))
+        indexed_columns.append(({**col, "order": order, "sort_order": order}, index))
     return [col for col, _ in sorted(indexed_columns, key=lambda item: (item[0]["order"], item[1]))]
 
 
