@@ -1,6 +1,6 @@
 (function () {
   const dataNode = document.getElementById("baselineConfigData");
-  const config = dataNode ? JSON.parse(dataNode.textContent || "{}") : {};
+  let config = dataNode ? JSON.parse(dataNode.textContent || "{}") : {};
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -47,7 +47,18 @@
         const haystack = node.dataset.searchText || "";
         node.hidden = keyword && !haystack.includes(keyword);
       });
+      initProjectPager();
     });
+  }
+
+  function refreshConfig(nextDocument = document) {
+    const nextDataNode = nextDocument.getElementById("baselineConfigData");
+    if (!nextDataNode) return;
+    const currentDataNode = document.getElementById("baselineConfigData");
+    if (currentDataNode && currentDataNode !== nextDataNode) {
+      currentDataNode.textContent = nextDataNode.textContent || "{}";
+    }
+    config = JSON.parse(nextDataNode.textContent || "{}");
   }
 
   function initTabs() {
@@ -81,6 +92,103 @@
       tabs.find((tab) => tab.classList.contains("is-active"))?.dataset.configTab ||
       tabs[0].dataset.configTab;
     activateTab(initialTab, false);
+  }
+
+  function initProjectPager() {
+    const panel = $(".bc-machine-projects");
+    const pager = $("[data-project-pagination]", panel);
+    if (!panel || !pager) return;
+    const rows = $$("[data-workbench-project]", panel);
+    const pageSize = 6;
+    const visibleRows = rows.filter((row) => !row.hidden);
+    const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
+    const selectedIndex = Math.max(0, visibleRows.findIndex((row) => row.classList.contains("is-selected")));
+    let page = Number(panel.dataset.projectPage || 1);
+    if (!panel.dataset.projectPage && selectedIndex >= 0) page = Math.floor(selectedIndex / pageSize) + 1;
+    page = Math.min(Math.max(page, 1), pageCount);
+    panel.dataset.projectPage = String(page);
+
+    visibleRows.forEach((row, index) => {
+      row.classList.toggle("is-page-hidden", index < (page - 1) * pageSize || index >= page * pageSize);
+    });
+    rows.filter((row) => row.hidden).forEach((row) => row.classList.remove("is-page-hidden"));
+
+    pager.hidden = visibleRows.length <= pageSize;
+    const status = $("[data-project-page-status]", pager);
+    const prev = $("[data-project-page-prev]", pager);
+    const next = $("[data-project-page-next]", pager);
+    if (status) status.textContent = `${page} / ${pageCount}`;
+    if (prev) prev.disabled = page <= 1;
+    if (next) next.disabled = page >= pageCount;
+  }
+
+  function initProjectPagination() {
+    const panel = $(".bc-machine-projects");
+    if (!panel || panel.dataset.projectPagerReady) {
+      initProjectPager();
+      return;
+    }
+    panel.dataset.projectPagerReady = "true";
+    panel.addEventListener("click", (event) => {
+      const prev = event.target.closest("[data-project-page-prev]");
+      const next = event.target.closest("[data-project-page-next]");
+      if (!prev && !next) return;
+      const current = Number(panel.dataset.projectPage || 1);
+      panel.dataset.projectPage = String(current + (next ? 1 : -1));
+      initProjectPager();
+    });
+    initProjectPager();
+  }
+
+  function initWorkbenchNavigation() {
+    const page = $(".bc-workbench-page");
+    if (!page || page.dataset.ajaxNavigationReady) return;
+    page.dataset.ajaxNavigationReady = "true";
+
+    async function loadWorkspace(url, pushState = true) {
+      const targetUrl = new URL(url, window.location.href);
+      const currentUrl = new URL(window.location.href);
+      if (targetUrl.pathname !== currentUrl.pathname) {
+        window.location.href = targetUrl.href;
+        return;
+      }
+
+      page.classList.add("is-loading");
+      try {
+        const response = await fetch(targetUrl.href, {
+          headers: { "X-Requested-With": "fetch" },
+        });
+        if (!response.ok) throw new Error(`加载失败 ${response.status}`);
+        const html = await response.text();
+        const nextDocument = new DOMParser().parseFromString(html, "text/html");
+        const nextMain = $(".bc-workbench-main", nextDocument);
+        const currentMain = $(".bc-workbench-main");
+        const nextMachineList = $(".bc-workbench-machine-list", nextDocument);
+        const currentMachineList = $(".bc-workbench-machine-list");
+        if (!nextMain || !currentMain) throw new Error("响应内容缺少工作区");
+
+        currentMain.replaceWith(nextMain);
+        if (nextMachineList && currentMachineList) currentMachineList.replaceWith(nextMachineList);
+        refreshConfig(nextDocument);
+        initDynamicWorkbench();
+        if (pushState) window.history.pushState({ baselineConfigUrl: targetUrl.href }, "", targetUrl.href);
+      } catch (error) {
+        window.location.href = targetUrl.href;
+      } finally {
+        page.classList.remove("is-loading");
+      }
+    }
+
+    page.addEventListener("click", (event) => {
+      const link = event.target.closest(".bc-workbench-machine[href], .bc-workbench-project-table a[href]");
+      if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      loadWorkspace(link.href);
+    });
+
+    window.addEventListener("popstate", () => {
+      loadWorkspace(window.location.href, false);
+    });
   }
 
   function collectColumns() {
@@ -161,7 +269,7 @@
 
   function initCalculations() {
     let activeCalculationRow = null;
-    let formulaSuggestBox = null;
+    let formulaSuggestBox = $('.bc-formula-suggest');
     const formulaFunctions = Array.isArray(config.formulaFunctions) ? config.formulaFunctions : [];
     const formulaFunctionNames = new Set(formulaFunctions.map((item) => String(item.name || item).toUpperCase()));
     const formulaFields = (Array.isArray(config.availableFields) ? config.availableFields : []).filter((field) => {
@@ -413,17 +521,25 @@
       const row = event.target.closest('[data-calculation-row]');
       if (row) activeCalculationRow = row;
     });
-    ensureSuggestBox().addEventListener('mousedown', (event) => {
+    const suggestBox = ensureSuggestBox();
+    if (!suggestBox.dataset.suggestMouseReady) {
+      suggestBox.dataset.suggestMouseReady = 'true';
+      suggestBox.addEventListener('mousedown', (event) => {
       const button = event.target.closest('[data-index]');
       if (!button || !formulaSuggestBox?._textarea) return;
       event.preventDefault();
       insertSuggestion(formulaSuggestBox._textarea, formulaSuggestBox._items[Number(button.dataset.index)]);
-    });
-    document.addEventListener('mousedown', (event) => {
-      if (!formulaSuggestBox || formulaSuggestBox.hidden) return;
-      if (event.target.closest('.bc-formula-suggest') || event.target.closest('[name="calculation_formula"]')) return;
-      hideSuggestions();
-    });
+      });
+    }
+    if (!document.documentElement.dataset.formulaSuggestDismissReady) {
+      document.documentElement.dataset.formulaSuggestDismissReady = 'true';
+      document.addEventListener('mousedown', (event) => {
+        const box = $('.bc-formula-suggest');
+        if (!box || box.hidden) return;
+        if (event.target.closest('.bc-formula-suggest') || event.target.closest('[name="calculation_formula"]')) return;
+        box.hidden = true;
+      });
+    }
     setupFormulaEditors();
   }
 
@@ -571,6 +687,8 @@
   }
 
   function initProjectArchive() {
+    if (document.documentElement.dataset.projectArchiveReady) return;
+    document.documentElement.dataset.projectArchiveReady = "true";
     document.addEventListener("click", async (event) => {
       const button = event.target.closest("[data-archive-project]");
       if (!button || button.disabled) return;
@@ -588,7 +706,8 @@
 
   async function initAddMachine() {
     const button = $("#bcAddMachineButton");
-    if (!button) return;
+    if (!button || button.dataset.addMachineReady) return;
+    button.dataset.addMachineReady = "true";
 
     button.addEventListener("click", async () => {
       try {
@@ -631,14 +750,21 @@
     });
   }
 
+  function initDynamicWorkbench() {
+    refreshConfig();
+    initTabs();
+    initProjectPagination();
+    initFields();
+    initCalculations();
+    initJudgment();
+    initTrend();
+    initCycle();
+    initProjectSettings();
+  }
+
   initSearch();
-  initTabs();
+  initWorkbenchNavigation();
   initAddMachine();
-  initFields();
-  initCalculations();
-  initJudgment();
-  initTrend();
-  initCycle();
-  initProjectSettings();
+  initDynamicWorkbench();
   initProjectArchive();
 })();

@@ -270,6 +270,40 @@ body {
   font-size: 12px;
 }
 
+.trend-table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.trend-text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--trend-blue);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.trend-text-button:hover {
+  color: #2456d8;
+}
+
+.trend-text-button--danger {
+  color: var(--trend-red);
+}
+
+.trend-text-button--danger:hover {
+  color: #b91c1c;
+}
+
+.trend-text-button:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
 .trend-chart-grid {
   padding: 12px;
   display: grid;
@@ -368,6 +402,27 @@ body {
   background: #f8fafc;
   color: #5c6675;
   font-weight: 750;
+}
+
+.trend-table-check-cell {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  text-align: center !important;
+}
+
+.trend-table-action-cell {
+  width: 72px;
+  min-width: 72px;
+  max-width: 72px;
+  text-align: center !important;
+}
+
+.trend-table input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--trend-blue);
+  cursor: pointer;
 }
 
 .trend-status {

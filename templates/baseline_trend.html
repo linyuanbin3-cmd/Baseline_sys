@@ -101,26 +101,33 @@
       <section class="trend-table-panel">
         <div class="trend-panel-head">
           <h2>历史数据明细</h2>
-          <span id="trendTableCount">{{ page_data.record_count }} 条</span>
+          <div class="trend-table-actions">
+            <button class="trend-text-button" id="trendDeleteSelected" type="button" disabled>删除选中</button>
+            <span id="trendTableCount">{{ page_data.record_count }} 条</span>
+          </div>
         </div>
         <div class="trend-table-wrap">
           <table class="trend-table">
             <thead>
               <tr>
+                <th class="trend-table-check-cell"><input type="checkbox" data-trend-select-all aria-label="全选"></th>
                 {% for col in page_data.table_columns %}
                   <th>{{ col.label }}</th>
                 {% endfor %}
+                <th class="trend-table-action-cell">操作</th>
               </tr>
             </thead>
             <tbody id="trendTableBody">
               {% for row in page_data.rows %}
-                <tr>
+                <tr data-record-id="{{ row.id }}">
+                  <td class="trend-table-check-cell"><input type="checkbox" data-trend-select-row value="{{ row.id }}" aria-label="选择记录"></td>
                   {% for col in page_data.table_columns %}
                     <td>{{ row[col.key] }}</td>
                   {% endfor %}
+                  <td class="trend-table-action-cell"><button class="trend-text-button trend-text-button--danger" type="button" data-delete-record="{{ row.id }}">删除</button></td>
                 </tr>
               {% else %}
-                <tr><td colspan="{{ [page_data.table_columns|length, 1]|max }}">暂无记录</td></tr>
+                <tr><td colspan="{{ [page_data.table_columns|length + 2, 1]|max }}">暂无记录</td></tr>
               {% endfor %}
             </tbody>
           </table>

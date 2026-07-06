@@ -1,5 +1,5 @@
 #define MyAppName "Photolith Resist Manager"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "Lab"
 #define MyAppExeName "PhotolithResistManager.exe"
 

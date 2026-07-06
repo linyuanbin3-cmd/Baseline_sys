@@ -1631,6 +1631,17 @@ def list_rows(machine_code: str, sheet_code: str, filters: dict | None = None) -
     return rows
 
 
+def chronological_rows(rows: list[dict]) -> list[dict]:
+    def key(row: dict) -> tuple:
+        parsed_date = parse_date(row.get("date"))
+        return (
+            parsed_date or date.min,
+            int(row.get("id") or 0),
+        )
+
+    return sorted(rows, key=key)
+
+
 def attach_judgment_status_to_rows(machine_code: str, sheet_code: str, rows: list[dict]) -> list[dict]:
     enriched = []
     for row in rows:
@@ -1965,7 +1976,7 @@ def hydrate_trend_chart_from_rows(chart: dict | None, rows: list[dict], group_fi
             row.get("judgment_messages") or [],
             row.get(group_field) or row.get("recipe") or row.get("target") or row.get("model") or row.get("equipment") or "",
         )
-        for row in rows
+        for row in chronological_rows(rows)
         if y_field and str(row.get(y_field, "")) != ""
     ]
     return {
@@ -3045,7 +3056,7 @@ def build_charts(
                 row.get("judgment_messages") or [],
                 row.get("recipe") or row.get("target") or row.get("model") or row.get("equipment") or "",
             )
-            for row in chart_rows
+            for row in chronological_rows(chart_rows)
             if str(row.get(y_field, "")) != ""
         ]
         dates = [p[0] for p in pairs]

@@ -16,6 +16,7 @@
     chartGrid: document.getElementById("baselineTrendCharts"),
     tableBody: document.getElementById("trendTableBody"),
     tableCount: document.getElementById("trendTableCount"),
+    deleteSelected: document.getElementById("trendDeleteSelected"),
     exportLink: document.getElementById("trendExportLink"),
     modal: document.getElementById("trendChartModal"),
     form: document.getElementById("trendChartForm"),
@@ -142,14 +143,21 @@
         },
       },
       legend: { top: 8, data: [chartData.series_name || chartData.title || "Trend"], textStyle: { color: "#4b5563", fontSize: 12 } },
-      grid: { left: 54, right: 96, top: 50, bottom: 46, containLabel: true },
+      grid: { left: 54, right: 96, top: 50, bottom: 76, containLabel: true },
       xAxis: {
         type: "category",
         boundaryGap: false,
         data: chartData.dates || [],
         axisLine: { lineStyle: { color: "#d8dee8" } },
         axisTick: { alignWithLabel: true },
-        axisLabel: { color: "#6b7280", fontSize: 11 },
+        axisLabel: {
+          color: "#6b7280",
+          fontSize: 11,
+          rotate: 45,
+          margin: 20,
+          align: "right",
+          verticalAlign: "middle",
+        },
       },
       yAxis: {
         type: "value",
@@ -223,7 +231,7 @@
     return rows;
   }
 
-  function renderTable() {
+  function renderTableLegacy() {
     const columns = state.pageData.table_columns || [];
     const rows = filteredRows();
     if (els.tableCount) els.tableCount.textContent = `${rows.length} 条`;
@@ -239,6 +247,66 @@
         return `<td title="${escapeHtml(value)}">${escapeHtml(displayValue)}</td>`;
       }).join("")}</tr>`).join("")
       : `<tr><td colspan="${Math.max(columns.length, 1)}">暂无记录</td></tr>`;
+  }
+
+  function renderTable() {
+    const columns = state.pageData.table_columns || [];
+    const rows = filteredRows();
+    if (els.tableCount) els.tableCount.textContent = `${rows.length} 条`;
+    if (!els.tableBody) return;
+    els.tableBody.innerHTML = rows.length
+      ? rows.map((row) => `<tr data-record-id="${escapeHtml(row.id ?? "")}">
+        <td class="trend-table-check-cell"><input type="checkbox" data-trend-select-row value="${escapeHtml(row.id ?? "")}" aria-label="选择记录"></td>
+        ${columns.map((col) => {
+        const value = row[col.key] ?? "";
+        const displayValue = formatTableValue(value, col);
+        if (col.key === "status" && value) {
+          const ok = String(value) === "正常";
+          return `<td><span class="trend-status ${ok ? "is-ok" : ""}">${escapeHtml(displayValue)}</span></td>`;
+        }
+        return `<td title="${escapeHtml(value)}">${escapeHtml(displayValue)}</td>`;
+      }).join("")}
+        <td class="trend-table-action-cell"><button class="trend-text-button trend-text-button--danger" type="button" data-delete-record="${escapeHtml(row.id ?? "")}">删除</button></td>
+      </tr>`).join("")
+      : `<tr><td colspan="${Math.max(columns.length + 2, 1)}">暂无记录</td></tr>`;
+    updateDeleteState();
+  }
+
+  function selectedRecordIds() {
+    return Array.from(document.querySelectorAll("[data-trend-select-row]:checked"))
+      .map((input) => input.value)
+      .filter(Boolean);
+  }
+
+  function updateDeleteState() {
+    const selected = selectedRecordIds();
+    if (els.deleteSelected) {
+      els.deleteSelected.disabled = selected.length === 0;
+      els.deleteSelected.textContent = selected.length ? `删除选中(${selected.length})` : "删除选中";
+    }
+    const selectAll = document.querySelector("[data-trend-select-all]");
+    const rowChecks = Array.from(document.querySelectorAll("[data-trend-select-row]"));
+    if (selectAll) {
+      selectAll.checked = rowChecks.length > 0 && rowChecks.every((input) => input.checked);
+      selectAll.indeterminate = rowChecks.some((input) => input.checked) && !selectAll.checked;
+    }
+  }
+
+  async function deleteRecords(ids) {
+    const recordIds = ids.filter(Boolean);
+    if (!recordIds.length) return;
+    if (!window.confirm(`确认删除 ${recordIds.length} 条记录？`)) return;
+    const res = await fetch(state.pageData.api_data_url.replace("/data", "/records"), {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: recordIds }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      alert(data.error || "删除记录失败");
+      return;
+    }
+    await refreshData();
   }
 
   function dateRange() {
@@ -350,6 +418,21 @@
     [els.status, els.remarkOnly].forEach((el) => el?.addEventListener("change", () => {
       renderTable();
     }));
+    els.tableBody?.addEventListener("change", (event) => {
+      if (event.target.matches("[data-trend-select-row]")) updateDeleteState();
+    });
+    els.tableBody?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-delete-record]");
+      if (!button) return;
+      deleteRecords([button.dataset.deleteRecord]);
+    });
+    document.querySelector("[data-trend-select-all]")?.addEventListener("change", (event) => {
+      document.querySelectorAll("[data-trend-select-row]").forEach((input) => {
+        input.checked = event.target.checked;
+      });
+      updateDeleteState();
+    });
+    els.deleteSelected?.addEventListener("click", () => deleteRecords(selectedRecordIds()));
     els.reset?.addEventListener("click", () => {
       [els.start, els.end, els.recipe, els.status].forEach((el) => { if (el) el.value = ""; });
       if (els.metric) els.metric.value = state.pageData.default_metric || els.metric.options[0]?.value || "";

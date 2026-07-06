@@ -171,6 +171,12 @@
 .bc-workbench-main {
   min-width: 0;
   background: #fff;
+  transition: opacity 120ms ease;
+}
+
+.bc-workbench-page.is-loading .bc-workbench-main {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .bc-machine-summary {
@@ -228,6 +234,11 @@
   margin: 0 16px;
   border: 0;
   background: #fff;
+}
+
+.bc-config-workarea {
+  margin-top: 6px;
+  min-height: 420px;
 }
 
 .bc-panel-title-row {
@@ -418,6 +429,37 @@
   color: #315bea;
 }
 
+.bc-machine-projects .bc-workbench-project-table tbody tr.is-page-hidden {
+  display: none;
+}
+
+.bc-project-pagination {
+  min-height: 30px;
+  padding: 4px 12px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  border-bottom: 1px solid #e5e7eb;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.bc-project-pagination[hidden] {
+  display: none;
+}
+
+.bc-project-pagination .bc-text-action {
+  color: #315bea;
+  font-size: 12px;
+}
+
+.bc-project-pagination .bc-text-action:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
 .bc-machine-projects .bc-workbench-project-table td:last-child {
   white-space: nowrap;
   overflow: hidden;
@@ -520,10 +562,23 @@
   display: none;
   padding: 0;
   background: #fff;
+  min-height: 320px;
+  animation: bcPanelIn 120ms ease-out;
 }
 
 .bc-config-tab-panel.is-active {
   display: block;
+}
+
+@keyframes bcPanelIn {
+  from {
+    opacity: 0.72;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .bc-field-table input,
